@@ -22,7 +22,26 @@ class Meeting(Base):
     # Foreign key linking each meeting to the user who created it.
     uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=False)
 
+        # -------- Upload metadata --------
+    file_key = Column(String(1024), nullable=True)
+
+    file_size = Column(Integer, nullable=True)
+
+    mime_type = Column(String(100), nullable=True)
+
+    status = Column(
+        String(50),
+        nullable=False,
+        server_default="pending"
+    )
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now()
+    )
+    
     # The reverse side of User.meetings — lets you do meeting.owner.full_name
     owner = relationship("User", back_populates="meetings")
