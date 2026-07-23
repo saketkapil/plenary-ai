@@ -73,9 +73,8 @@ def upload_meeting_file(
         user_id=meeting.uploaded_by,
         original_filename=file.filename,
     )
-
     try:
-        # Upload file to Supabase Storage
+         # Upload file to Supabase Storage
         storage_service.upload_file(
             file_bytes=file_bytes,
             object_key=object_key,
