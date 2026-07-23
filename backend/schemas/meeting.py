@@ -34,3 +34,24 @@ class MeetingResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class MeetingUploadResponse(BaseModel):
+    """Response returned after a successful meeting file upload."""
+
+    id: int
+    title: str
+    description: Optional[str] = None
+
+    uploaded_by: int
+
+    file_key: Optional[str] = None
+    file_size: Optional[int] = None
+    mime_type: Optional[str] = None
+
+    status: str
+
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
