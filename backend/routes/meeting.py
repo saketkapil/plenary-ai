@@ -7,9 +7,10 @@ meetings — this is a simple ownership check, not a full permissions
 system (kept intentionally simple for this project).
 """
 
-from typing import List
+import logging
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Query
 from sqlalchemy.orm import Session
 
 from backend.database.database import get_db
@@ -20,20 +21,45 @@ from backend.schemas.meeting import (
     MeetingUpdate,
     MeetingResponse,
     MeetingUploadResponse,
+    MeetingDetailResponse,
+    MeetingListResponse,
+    SignedUrlResponse,
 )
 from backend.auth.dependencies import get_current_user
 from backend.services.meeting_service import upload_meeting_file
+from backend.services import storage_service
+from backend.config import settings
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
+logger = logging.getLogger(__name__)
 
 
 def _get_owned_meeting_or_404(meeting_id: int, db: Session, current_user: User) -> Meeting:
-    """Shared helper: fetch a meeting and verify the current user owns it."""
+    """
+    Shared helper: fetch a meeting and verify the current user owns it.
+    
+    Args:
+        meeting_id: ID of the meeting to fetch
+        db: Database session
+        current_user: Currently authenticated user
+        
+    Returns:
+        Meeting: The meeting object if found and owned by user
+        
+    Raises:
+        HTTPException: 404 if not found, 403 if not owned by user
+    """
     meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
     if not meeting:
-        raise HTTPException(status_code=404, detail="Meeting not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Meeting not found"
+        )
     if meeting.uploaded_by != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to access this meeting")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to access this meeting"
+        )
     return meeting
 
 
@@ -43,6 +69,12 @@ def create_meeting(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """
+    Create a new meeting.
+    
+    Creates a meeting record with the provided title and description.
+    The meeting is owned by the currently authenticated user.
+    """
     new_meeting = Meeting(
         title=meeting_in.title,
         description=meeting_in.description,
@@ -51,24 +83,52 @@ def create_meeting(
     db.add(new_meeting)
     db.commit()
     db.refresh(new_meeting)
+    
+    logger.info(f"User {current_user.id} created meeting {new_meeting.id}")
     return new_meeting
 
 
-@router.get("", response_model=List[MeetingResponse])
+@router.get("", response_model=List[MeetingListResponse])
 def list_meetings(
+    skip: int = Query(0, ge=0, description="Number of records to skip"),
+    limit: int = Query(100, ge=1, le=1000, description="Maximum number of records to return"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return db.query(Meeting).filter(Meeting.uploaded_by == current_user.id).all()
+    """
+    List all meetings for the current user with pagination.
+    
+    Returns meetings owned by the authenticated user, ordered by creation date (newest first).
+    Supports pagination via skip and limit parameters.
+    """
+    meetings = (
+        db.query(Meeting)
+        .filter(Meeting.uploaded_by == current_user.id)
+        .order_by(Meeting.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    
+    logger.info(f"User {current_user.id} listed {len(meetings)} meetings (skip={skip}, limit={limit})")
+    return meetings
 
 
-@router.get("/{meeting_id}", response_model=MeetingResponse)
+@router.get("/{meeting_id}", response_model=MeetingDetailResponse)
 def get_meeting(
     meeting_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return _get_owned_meeting_or_404(meeting_id, db, current_user)
+    """
+    Get detailed information about a specific meeting.
+    
+    Returns all metadata including file information, processing status,
+    audio extraction details, and AI-generated content availability.
+    """
+    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+    logger.info(f"User {current_user.id} retrieved meeting {meeting_id}")
+    return meeting
 
 
 @router.put("/{meeting_id}", response_model=MeetingResponse)
@@ -78,6 +138,12 @@ def update_meeting(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """
+    Update meeting title and/or description.
+    
+    Only the title and description can be updated.
+    All other fields are managed by the system.
+    """
     meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
 
     if meeting_in.title is not None:
@@ -87,7 +153,95 @@ def update_meeting(
 
     db.commit()
     db.refresh(meeting)
+    
+    logger.info(f"User {current_user.id} updated meeting {meeting_id}")
     return meeting
+
+
+@router.post(
+    "/{meeting_id}/upload",
+    response_model=MeetingUploadResponse,
+    status_code=status.HTTP_200_OK,
+)
+def upload_meeting(
+    meeting_id: int,
+    file: UploadFile = File(..., description="Meeting file (mp3, wav, mp4, m4a, or pdf)"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Upload a file to an existing meeting.
+    
+    Accepts audio files (mp3, wav, m4a), video files (mp4), or documents (pdf).
+    Maximum file size is configurable (default 500MB).
+    
+    The file is uploaded to Supabase Storage and the meeting record
+    is updated with file metadata.
+    """
+    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+
+    # Check if meeting already has a file
+    if meeting.file_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Meeting already has a file. Delete the existing file first or create a new meeting."
+        )
+
+    updated_meeting = upload_meeting_file(
+        meeting=meeting,
+        file=file,
+        db=db,
+    )
+    
+    logger.info(f"User {current_user.id} uploaded file to meeting {meeting_id}")
+    return updated_meeting
+
+
+@router.get(
+    "/{meeting_id}/download",
+    response_model=SignedUrlResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_download_url(
+    meeting_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Generate a temporary signed URL for downloading the meeting file.
+    
+    The URL is valid for a limited time (default 1 hour) and provides
+    secure access to the file without exposing the storage bucket publicly.
+    
+    Returns:
+        SignedUrlResponse with download_url and expires_in seconds
+        
+    Raises:
+        404: If meeting not found
+        403: If user doesn't own the meeting
+        400: If meeting has no uploaded file
+    """
+    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+    
+    # Check if meeting has a file
+    if not meeting.file_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Meeting has no uploaded file"
+        )
+    
+    # Generate signed URL
+    signed_url = storage_service.generate_signed_url(
+        object_key=meeting.file_key,
+        expiration_seconds=settings.SIGNED_URL_EXPIRATION_SECONDS,
+    )
+    
+    logger.info(f"User {current_user.id} generated download URL for meeting {meeting_id}")
+    
+    return SignedUrlResponse(
+        download_url=signed_url,
+        expires_in=settings.SIGNED_URL_EXPIRATION_SECONDS,
+    )
 
 
 @router.delete("/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -96,35 +250,39 @@ def delete_meeting(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """
+    Delete a meeting and all associated files.
+    
+    This operation:
+    1. Deletes the uploaded file from Supabase Storage (if exists)
+    2. Deletes the audio file from Supabase Storage (if exists)
+    3. Deletes the meeting record from the database
+    
+    This is a permanent operation and cannot be undone.
+    """
     meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+    
+    # Delete associated files from storage
+    files_to_delete = []
+    
+    if meeting.file_key:
+        files_to_delete.append(meeting.file_key)
+    
+    if meeting.audio_key:
+        files_to_delete.append(meeting.audio_key)
+    
+    # Delete files from storage (continue even if some deletions fail)
+    for file_key in files_to_delete:
+        try:
+            storage_service.delete_file(file_key)
+            logger.info(f"Deleted file from storage: {file_key}")
+        except Exception as exc:
+            # Log the error but continue with deletion
+            logger.error(f"Failed to delete file {file_key}: {exc}")
+    
+    # Delete meeting from database
     db.delete(meeting)
     db.commit()
+    
+    logger.info(f"User {current_user.id} deleted meeting {meeting_id}")
     return None
-
-@router.post(
-    "/{meeting_id}/upload",
-    response_model=MeetingUploadResponse,
-)
-def upload_meeting(
-    meeting_id: int,
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Upload a meeting recording.
-    """
-
-    meeting = _get_owned_meeting_or_404(
-        meeting_id,
-        db,
-        current_user,
-    )
-
-    updated_meeting = upload_meeting_file(
-        meeting=meeting,
-        file=file,
-        db=db,
-    )
-
-    return updated_meeting

@@ -43,6 +43,11 @@ class Settings:
     SUPABASE_STORAGE_BUCKET: str = os.getenv(
         "SUPABASE_STORAGE_BUCKET", "meeting-files"
     )
+    
+    # Signed URL expiration time in seconds (1 hour)
+    SIGNED_URL_EXPIRATION_SECONDS: int = int(
+        os.getenv("SIGNED_URL_EXPIRATION_SECONDS", "3600")
+    )
 
     # ==========================
     # Upload Settings
@@ -51,13 +56,33 @@ class Settings:
         os.getenv("MAX_UPLOAD_SIZE_MB", "500")
     )
 
+    # Allowed MIME types for uploads
+    # Supports: mp3, wav, mp4, m4a, pdf
     ALLOWED_MIME_TYPES = [
-        "audio/mpeg",
-        "audio/wav",
-        "audio/mp4",
-        "audio/x-m4a",
-        "video/mp4",
-        "video/quicktime",
+        # Audio formats
+        "audio/mpeg",           # .mp3
+        "audio/mp3",            # .mp3 (alternative)
+        "audio/wav",            # .wav
+        "audio/wave",           # .wav (alternative)
+        "audio/x-wav",          # .wav (alternative)
+        "audio/mp4",            # .m4a
+        "audio/x-m4a",          # .m4a
+        "audio/m4a",            # .m4a (alternative)
+        # Video formats
+        "video/mp4",            # .mp4
+        "video/quicktime",      # .mov
+        # Document formats
+        "application/pdf",      # .pdf
+    ]
+    
+    # Allowed file extensions
+    ALLOWED_EXTENSIONS = [
+        ".mp3",
+        ".wav",
+        ".mp4",
+        ".m4a",
+        ".pdf",
+        ".mov",  # Sometimes users upload .mov files
     ]
 
     def __init__(self) -> None:
@@ -66,8 +91,18 @@ class Settings:
             raise ValueError(
                 "SECRET_KEY is not set. Add it to your .env file."
             )
+        
+        if not self.DATABASE_URL:
+            raise ValueError(
+                "DATABASE_URL is not set. Add it to your .env file."
+            )
+        
+        if not self.SUPABASE_URL or not self.SUPABASE_SERVICE_ROLE_KEY:
+            raise ValueError(
+                "Supabase credentials are not set. Add SUPABASE_URL and "
+                "SUPABASE_SERVICE_ROLE_KEY to your .env file."
+            )
 
-print("Supabase URL:", Settings.SUPABASE_URL)
-print("Bucket:", Settings.SUPABASE_STORAGE_BUCKET)
+
 # Import this everywhere:
 settings = Settings()
