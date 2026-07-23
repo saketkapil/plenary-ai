@@ -9,14 +9,20 @@ system (kept intentionally simple for this project).
 
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.orm import Session
 
 from backend.database.database import get_db
 from backend.models.meeting import Meeting
 from backend.models.user import User
-from backend.schemas.meeting import MeetingCreate, MeetingUpdate, MeetingResponse
+from backend.schemas.meeting import (
+    MeetingCreate,
+    MeetingUpdate,
+    MeetingResponse,
+    MeetingUploadResponse,
+)
 from backend.auth.dependencies import get_current_user
+from backend.services.meeting_service import upload_meeting_file
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
 
@@ -94,3 +100,31 @@ def delete_meeting(
     db.delete(meeting)
     db.commit()
     return None
+
+@router.post(
+    "/{meeting_id}/upload",
+    response_model=MeetingUploadResponse,
+)
+def upload_meeting(
+    meeting_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Upload a meeting recording.
+    """
+
+    meeting = _get_owned_meeting_or_404(
+        meeting_id,
+        db,
+        current_user,
+    )
+
+    updated_meeting = upload_meeting_file(
+        meeting=meeting,
+        file=file,
+        db=db,
+    )
+
+    return updated_meeting
