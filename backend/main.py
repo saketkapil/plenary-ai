@@ -25,7 +25,6 @@ from backend.routes import auth as auth_routes
 from backend.routes import meeting as meeting_routes
 
 # Create all tables that don't exist yet.
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Plenary AI",
