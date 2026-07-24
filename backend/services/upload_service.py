@@ -26,7 +26,7 @@ from backend.core.exceptions import (
     InvalidMimeTypeException,
     StorageUploadException,
 )
-from backend.models.meeting import Meeting
+from backend.models.meeting import Meeting, MeetingStatus
 from backend.services.storage_service import StorageService, StorageUploadError
 from backend.utils.file_utils import (
     FileTooLargeError,
@@ -105,7 +105,7 @@ def upload_meeting_file(
     meeting.file_key = storage_key
     meeting.mime_type = resolved_content_type
     meeting.file_size = len(file_bytes)
-    meeting.status = "uploaded"
+    meeting.status = MeetingStatus.UPLOADED.value
 
     try:
         db.commit()
