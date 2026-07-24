@@ -1,11 +1,19 @@
-# Python
+# Python Virtual Environments
+.venv/
 venv/
+ai-env/
+
+# Python
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
 .pytest_cache/
+.mypy_cache/
 
 # Environment
 .env
+.env.*
 
 # VS Code
 .vscode/
@@ -16,3 +24,12 @@ Thumbs.db
 
 # Node
 node_modules/
+
+# Local activation scripts
+activate_ai_env.ps1
+activate_ai_env.bat
+
+# AI cache/models
+models/
+cache/
+checkpoints/
