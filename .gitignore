@@ -1,5 +1,7 @@
 # Python
 venv/
+.venv/
+ai-env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -16,3 +18,14 @@ Thumbs.db
 
 # Node
 node_modules/
+
+# IDE
+.idea/
+
+# Alembic cache
+alembic/__pycache__/
+
+# Python cache
+*.egg-info/
+activate_ai_env.bat
+activate_ai_env.ps1
