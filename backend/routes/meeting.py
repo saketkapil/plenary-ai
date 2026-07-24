@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status,
 from sqlalchemy.orm import Session
 
 from backend.database.database import get_db
-from backend.models.meeting import Meeting
+from backend.models.meeting import Meeting, MeetingStatus
 from backend.models.user import User
 from backend.schemas.meeting import (
     MeetingCreate,
@@ -79,6 +79,8 @@ def create_meeting(
         title=meeting_in.title,
         description=meeting_in.description,
         uploaded_by=current_user.id,
+        status=MeetingStatus.UPLOADED.value,
+        progress=0,
     )
     db.add(new_meeting)
     db.commit()
@@ -251,25 +253,22 @@ def delete_meeting(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Delete a meeting and all associated files.
-    
+    Delete a meeting and its uploaded file.
+
     This operation:
-    1. Deletes the uploaded file from Supabase Storage (if exists)
-    2. Deletes the audio file from Supabase Storage (if exists)
-    3. Deletes the meeting record from the database
-    
+    1. Deletes the uploaded file from Supabase Storage (if it exists)
+    2. Deletes the meeting record from the database
+
     This is a permanent operation and cannot be undone.
     """
+
     meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
     
-    # Delete associated files from storage
+    # Delete uploaded file from storage
     files_to_delete = []
-    
+
     if meeting.file_key:
         files_to_delete.append(meeting.file_key)
-    
-    if meeting.audio_key:
-        files_to_delete.append(meeting.audio_key)
     
     # Delete files from storage (continue even if some deletions fail)
     for file_key in files_to_delete:
