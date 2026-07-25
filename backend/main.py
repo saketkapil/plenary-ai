@@ -25,14 +25,18 @@ from backend.models import user, meeting  # noqa: F401
 
 from backend.routes import auth as auth_routes
 from backend.routes import meeting as meeting_routes
+from backend.core.exceptions import register_exception_handlers
 
 # Create all tables that don't exist yet.
 
 app = FastAPI(
     title="Plenary AI",
     description="AI-Powered Meeting Intelligence Platform - Backend API",
-    version="0.1.0",
+    version="0.2.0",
 )
+
+# Register domain exception handlers (PlenaryException subclasses → JSON)
+register_exception_handlers(app)
 
 # Allow the React dev server to call this API from the browser.
 app.add_middleware(

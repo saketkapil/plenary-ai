@@ -3,6 +3,18 @@ services/storage_service.py
 
 Handles all interactions with Supabase Storage.
 Centralizes file upload, download, deletion, and signed URL generation.
+
+Local-fallback behaviour
+------------------------
+When SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are placeholder values (the
+default .env shipped with the project), every Supabase call will fail with a
+DNS/connection error.  This is expected in local development.
+
+All public functions fall back to the local filesystem automatically and log
+at DEBUG level so the console stays clean.  A single INFO line is emitted on
+the very first local-fallback write so developers know which storage path is
+being used, but subsequent fallback operations are silent unless something
+genuinely goes wrong.
 """
 
 import logging
@@ -17,8 +29,23 @@ from fastapi import HTTPException, status
 
 from backend.config import settings
 
-# Set up logging
 logger = logging.getLogger(__name__)
+
+# Printed once on first local-fallback write to orient the developer.
+_local_fallback_announced = False
+
+
+def _is_supabase_configured() -> bool:
+    """
+    Return True only when both the URL and service-role key look like real
+    Supabase credentials (not the placeholder strings shipped in the default
+    .env template).
+    """
+    url = settings.SUPABASE_URL or ""
+    key = settings.SUPABASE_SERVICE_ROLE_KEY or ""
+    placeholder_url = "your-project-id" in url or url == ""
+    placeholder_key = "your-service-role-key" in key or key == ""
+    return not (placeholder_url or placeholder_key)
 
 
 def _get_storage_root() -> Path:
@@ -49,13 +76,12 @@ def _write_local_file(file_bytes: bytes, object_key: str) -> Path:
 
 def _get_client() -> Client:
     """
-    Creates and returns a Supabase client.
-    
-    Returns:
-        Client: Authenticated Supabase client
-        
-    Raises:
-        HTTPException: If client creation fails
+    Create and return a Supabase client.
+
+    Raises HTTPException (503) if the client cannot be created — this should
+    only happen when Supabase is reachable but misconfigured, not when the
+    placeholder credentials are in use (those are caught earlier by
+    _is_supabase_configured()).
     """
     try:
         return create_client(
@@ -63,10 +89,10 @@ def _get_client() -> Client:
             settings.SUPABASE_SERVICE_ROLE_KEY,
         )
     except Exception as exc:
-        logger.error(f"Failed to create Supabase client: {exc}")
+        logger.debug("Failed to create Supabase client: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Storage service is temporarily unavailable"
+            detail="Storage service is temporarily unavailable",
         ) from exc
 
 
@@ -101,53 +127,79 @@ def upload_file(
     content_type: str,
 ) -> str:
     """
-    Uploads a file to Supabase Storage.
+    Upload a file to Supabase Storage.
 
-    Falls back to a local filesystem store when Supabase is unavailable,
-    which keeps local development and tests working without external DNS.
+    Falls back to the local filesystem when Supabase is unconfigured or
+    unreachable, keeping local development and CI working without an active
+    Supabase project.
     """
-    try:
-        client = _get_client()
-        bucket = settings.SUPABASE_STORAGE_BUCKET
+    global _local_fallback_announced
 
-        client.storage.from_(bucket).upload(
-            path=object_key,
-            file=file_bytes,
-            file_options={
-                "content-type": content_type,
-                "upsert": "false",
-            },
+    if _is_supabase_configured():
+        try:
+            client = _get_client()
+            bucket = settings.SUPABASE_STORAGE_BUCKET
+
+            client.storage.from_(bucket).upload(
+                path=object_key,
+                file=file_bytes,
+                file_options={
+                    "content-type": content_type,
+                    "upsert": "false",
+                },
+            )
+            logger.info("Uploaded to Supabase Storage: %s", object_key)
+            return object_key
+
+        except HTTPException:
+            raise
+        except Exception as exc:
+            # Real Supabase is configured but something went wrong — warn loudly.
+            logger.warning(
+                "Supabase upload failed for '%s', falling back to local storage: %s",
+                object_key, exc,
+            )
+
+    # Local fallback path
+    if not _local_fallback_announced:
+        storage_root = _get_storage_root()
+        logger.info(
+            "Supabase Storage not configured — using local fallback at '%s'",
+            storage_root,
         )
+        _local_fallback_announced = True
 
-        logger.info(f"Successfully uploaded file: {object_key}")
-        return object_key
-
-    except Exception as exc:
-        logger.warning(f"Supabase upload failed for {object_key}, using local fallback: {exc}")
-        _write_local_file(file_bytes, object_key)
-        logger.info(f"Stored file locally: {object_key}")
-        return object_key
+    _write_local_file(file_bytes, object_key)
+    logger.debug("Stored file locally: %s", object_key)
+    return object_key
 
 
 def delete_file(object_key: str) -> None:
     """
-    Deletes a file from storage.
+    Delete a file from storage.
 
-    Removes the object from Supabase when available; otherwise deletes the
-    local fallback copy if it exists.
+    Attempts Supabase when configured; otherwise removes the local copy.
     """
-    try:
-        client = _get_client()
-        bucket = settings.SUPABASE_STORAGE_BUCKET
-        client.storage.from_(bucket).remove([object_key])
-        logger.info(f"Successfully deleted file: {object_key}")
+    if _is_supabase_configured():
+        try:
+            client = _get_client()
+            bucket = settings.SUPABASE_STORAGE_BUCKET
+            client.storage.from_(bucket).remove([object_key])
+            logger.info("Deleted from Supabase Storage: %s", object_key)
+            return
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning(
+                "Supabase delete failed for '%s', trying local cleanup: %s",
+                object_key, exc,
+            )
 
-    except Exception as exc:
-        logger.warning(f"Supabase delete failed for {object_key}, trying local cleanup: {exc}")
-        local_path = get_local_file_path(object_key)
-        if local_path.exists():
-            local_path.unlink()
-            logger.info(f"Deleted local file: {object_key}")
+    # Local fallback
+    local_path = get_local_file_path(object_key)
+    if local_path.exists():
+        local_path.unlink()
+        logger.debug("Deleted local file: %s", object_key)
 
 
 def generate_signed_url(
@@ -155,49 +207,55 @@ def generate_signed_url(
     expiration_seconds: Optional[int] = None,
 ) -> str:
     """
-    Generates a temporary signed URL for downloading a file.
+    Generate a temporary signed URL for downloading a file.
 
-    Uses a local route for fallback storage so the API remains usable when
-    Supabase is unavailable.
+    Falls back to the local /files/ route when Supabase is not configured.
     """
-    try:
-        client = _get_client()
-        bucket = settings.SUPABASE_STORAGE_BUCKET
+    if expiration_seconds is None:
+        expiration_seconds = settings.SIGNED_URL_EXPIRATION_SECONDS
 
-        if expiration_seconds is None:
-            expiration_seconds = settings.SIGNED_URL_EXPIRATION_SECONDS
+    if _is_supabase_configured():
+        try:
+            client = _get_client()
+            bucket = settings.SUPABASE_STORAGE_BUCKET
+            response = client.storage.from_(bucket).create_signed_url(
+                path=object_key,
+                expires_in=expiration_seconds,
+            )
 
-        response = client.storage.from_(bucket).create_signed_url(
-            path=object_key,
-            expires_in=expiration_seconds,
-        )
+            if isinstance(response, dict) and "signedURL" in response:
+                signed_url = response["signedURL"]
+            elif isinstance(response, dict) and "signedUrl" in response:
+                signed_url = response["signedUrl"]
+            else:
+                signed_url = str(response)
 
-        if isinstance(response, dict) and 'signedURL' in response:
-            signed_url = response['signedURL']
-        elif isinstance(response, dict) and 'signedUrl' in response:
-            signed_url = response['signedUrl']
-        else:
-            signed_url = str(response)
+            logger.debug("Generated signed URL for: %s", object_key)
+            return signed_url
 
-        logger.info(f"Generated signed URL for: {object_key}")
-        return signed_url
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning(
+                "Supabase signed URL failed for '%s', using local fallback: %s",
+                object_key, exc,
+            )
 
-    except Exception as exc:
-        logger.warning(f"Supabase signed URL failed for {object_key}, using local fallback: {exc}")
-        encoded_key = quote(object_key, safe="/")
-        return f"/files/{encoded_key}"
+    # Local fallback — serve via the /files/{key} route in main.py
+    encoded_key = quote(object_key, safe="/")
+    logger.debug("Returning local file URL for: %s", object_key)
+    return f"/files/{encoded_key}"
 
 
 def file_exists(object_key: str) -> bool:
-    """
-    Checks if a file exists in storage.
-    """
-    try:
-        client = _get_client()
-        bucket = settings.SUPABASE_STORAGE_BUCKET
-        files = client.storage.from_(bucket).list(path=object_key)
-        return len(files) > 0
+    """Check whether a file exists in storage."""
+    if _is_supabase_configured():
+        try:
+            client = _get_client()
+            bucket = settings.SUPABASE_STORAGE_BUCKET
+            files = client.storage.from_(bucket).list(path=object_key)
+            return len(files) > 0
+        except Exception as exc:
+            logger.debug("file_exists check failed for '%s': %s", object_key, exc)
 
-    except Exception as exc:
-        logger.warning(f"Failed to check file existence {object_key}: {exc}")
-        return get_local_file_path(object_key).exists()
+    return get_local_file_path(object_key).exists()
