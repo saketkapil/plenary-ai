@@ -5,6 +5,7 @@ ai-env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+*.egg-info/
 
 # Environment
 .env
@@ -25,7 +26,20 @@ node_modules/
 # Alembic cache
 alembic/__pycache__/
 
-# Python cache
-*.egg-info/
+# AI Models (Hugging Face cache, EasyOCR, downloaded weights)
+/models/
+*.pt
+*.bin
+*.safetensors
+
+# Runtime data and meeting files
+local_storage/
+meeting_data/
+
+# Test artifacts and logs
+pytest.log
+.mypy_cache/
+
+# Scripts
 activate_ai_env.bat
 activate_ai_env.ps1
