@@ -87,3 +87,30 @@ class Meeting(Base):
 
     # The reverse side of User.meetings — lets you do meeting.owner.full_name
     owner = relationship("User", back_populates="meetings")
+
+    # -------- Phase 2.2: AI storage relationships --------
+    # One meeting → many child records (cascade delete on meeting deletion)
+    transcripts = relationship(
+        "Transcript", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    ocr_results = relationship(
+        "OCRResult", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    meeting_chunks = relationship(
+        "MeetingChunk", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    summaries = relationship(
+        "Summary", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    action_items = relationship(
+        "ActionItem", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    key_decisions = relationship(
+        "KeyDecision", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    meeting_questions = relationship(
+        "MeetingQuestion", back_populates="meeting", cascade="all, delete-orphan"
+    )
+    processing_logs = relationship(
+        "ProcessingLog", back_populates="meeting", cascade="all, delete-orphan"
+    )
