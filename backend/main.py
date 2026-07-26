@@ -25,6 +25,7 @@ from backend.models import user, meeting  # noqa: F401
 
 from backend.routes import auth as auth_routes
 from backend.routes import meeting as meeting_routes
+from backend.routes import chat as chat_routes
 from backend.core.exceptions import register_exception_handlers
 
 # Create all tables that don't exist yet.
@@ -49,6 +50,7 @@ app.add_middleware(
 
 app.include_router(auth_routes.router)
 app.include_router(meeting_routes.router)
+app.include_router(chat_routes.router)
 
 
 @app.get("/")

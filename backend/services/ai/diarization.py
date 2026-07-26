@@ -24,6 +24,8 @@ import warnings
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import numpy as np
+
 from backend.config import settings
 from backend.services.ai.models import (
     DiarizationResult,
@@ -34,6 +36,15 @@ from backend.services.ai.models import (
 from backend.services.ai.utils import resolve_device, timed_stage
 
 logger = logging.getLogger(__name__)
+
+# Suppress torchcodec warnings — we bypass torchcodec entirely by
+# pre-loading audio via soundfile into a waveform dict (pyannote 4.x
+# explicit documented offline input format)
+warnings.filterwarnings(
+    "ignore",
+    message="torchcodec is not installed correctly",
+    category=UserWarning,
+)
 
 # Module-level pipeline cache — loaded once per process
 _pipeline_cache: Optional[object] = None
@@ -48,14 +59,44 @@ def _load_audio_as_waveform_dict(audio_path: Path) -> dict:
     we pre-load the audio ourselves via soundfile (pure C, no DLLs needed) and
     pass the result as a {'waveform': (C, T) tensor, 'sample_rate': int} dict,
     which pyannote explicitly documents as the offline/in-memory input format.
+    
+    Critical requirements for pyannote 4.x:
+    - waveform must be torch.Tensor, dtype=float32, shape=(channels, time)
+    - waveform must be contiguous in memory (no strides)
+    - waveform must be on the SAME device as the pipeline (typically GPU if available)
+    - sample_rate must be int
     """
     import soundfile as sf  # type: ignore
     import torch  # type: ignore
+    from pyannote.audio import Audio  # type: ignore
 
-    # soundfile returns (samples, channels) float32 — transpose to (channels, samples)
+    # soundfile.read(always_2d=True) returns (time, channels) as float32
     audio_data, sample_rate = sf.read(str(audio_path), dtype="float32", always_2d=True)
-    waveform = torch.from_numpy(audio_data.T)  # shape: (channels, time)
-    return {"waveform": waveform, "sample_rate": sample_rate}
+    
+    # Transpose to (channels, time)
+    audio_data = audio_data.T  # now (channels, time)
+    
+    # Ensure float32 dtype and contiguity BEFORE converting to torch
+    audio_data = np.ascontiguousarray(audio_data, dtype=np.float32)
+    
+    # Convert to torch and move to correct device (same as pipeline)
+    device = torch.device(resolve_device())
+    waveform = torch.from_numpy(audio_data).to(device=device, dtype=torch.float32)
+    
+    # Verify tensor properties before returning
+    assert waveform.ndim == 2, f"Expected 2D tensor, got shape {waveform.shape}"
+    assert waveform.dtype == torch.float32, f"Expected float32, got {waveform.dtype}"
+    assert waveform.is_contiguous(), "Tensor must be contiguous"
+    assert str(waveform.device).startswith(device.type), f"Expected {device.type} tensor, got {waveform.device}"
+    
+    logger.debug(
+        "Loaded audio: shape=%s, dtype=%s, device=%s, sample_rate=%d Hz",
+        waveform.shape, waveform.dtype, waveform.device, sample_rate
+    )
+    
+    # Return as pyannote Audio-compatible dict
+    audio_dict = {"waveform": waveform, "sample_rate": int(sample_rate)}
+    return audio_dict
 
 
 def _get_pipeline() -> object:
@@ -116,42 +157,35 @@ def _get_pipeline() -> object:
         device_str,
     )
 
-    # Suppress the torchcodec UserWarning during model load — we handle audio
-    # loading ourselves via soundfile so this warning is irrelevant.
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message="torchcodec is not installed correctly",
-            category=UserWarning,
+    try:
+        from pyannote.audio import Pipeline  # type: ignore
+        # pyannote 4.x: token= (NOT use_auth_token=)
+        pipeline = Pipeline.from_pretrained(
+            settings.DIARIZATION_MODEL,
+            token=settings.HF_TOKEN,
+            cache_dir=settings.AI_MODEL_CACHE_DIR or None,
         )
-        try:
-            # pyannote 4.x: token= (NOT use_auth_token=)
-            pipeline = Pipeline.from_pretrained(
-                settings.DIARIZATION_MODEL,
-                token=settings.HF_TOKEN,
-                cache_dir=settings.AI_MODEL_CACHE_DIR or None,
-            )
-        except Exception as exc:
-            exc_type = type(exc).__name__
-            exc_str = str(exc)
+    except Exception as exc:
+        exc_type = type(exc).__name__
+        exc_str = str(exc)
 
-            # Catch gated-model 403 / 401 errors and give actionable guidance
-            if "GatedRepo" in exc_type or "403" in exc_str or "401" in exc_str:
-                raise RuntimeError(
-                    "Hugging Face returned a gated-model error (403/401).\n"
-                    "Your token is set but you have NOT accepted the model's terms of use.\n"
-                    "Fix:\n"
-                    "  1. Visit https://huggingface.co/pyannote/speaker-diarization-3.1\n"
-                    "     and click 'Agree and access repository'\n"
-                    "  2. Visit https://huggingface.co/pyannote/segmentation-3.0\n"
-                    "     and click 'Agree and access repository'\n"
-                    "  3. Re-run the pipeline — the model will download automatically\n"
-                    f"Original error: {exc_str[:300]}"
-                ) from exc
-
+        # Catch gated-model 403 / 401 errors and give actionable guidance
+        if "GatedRepo" in exc_type or "403" in exc_str or "401" in exc_str:
             raise RuntimeError(
-                f"Failed to load pyannote pipeline: {exc_type}: {exc_str[:400]}"
+                "Hugging Face returned a gated-model error (403/401).\n"
+                "Your token is set but you have NOT accepted the model's terms of use.\n"
+                "Fix:\n"
+                "  1. Visit https://huggingface.co/pyannote/speaker-diarization-3.1\n"
+                "     and click 'Agree and access repository'\n"
+                "  2. Visit https://huggingface.co/pyannote/segmentation-3.0\n"
+                "     and click 'Agree and access repository'\n"
+                "  3. Re-run the pipeline — the model will download automatically\n"
+                f"Original error: {exc_str[:300]}"
             ) from exc
+
+        raise RuntimeError(
+            f"Failed to load pyannote pipeline: {exc_type}: {exc_str[:400]}"
+        ) from exc
 
     pipeline.to(device)
     _pipeline_cache = pipeline
@@ -263,22 +297,50 @@ class SpeakerDiarizationService:
 
         # Pre-load audio as a waveform dict — avoids torchcodec entirely
         audio_input = _load_audio_as_waveform_dict(audio_path)
+        
+        logger.debug(
+            "Audio input dict keys: %s, waveform shape: %s, dtype: %s, device: %s",
+            audio_input.keys(),
+            audio_input["waveform"].shape,
+            audio_input["waveform"].dtype,
+            audio_input["waveform"].device,
+        )
 
-        # Suppress the torchcodec warning during inference too
-        with warnings.catch_warnings():
-            warnings.filterwarnings(
-                "ignore",
-                message="torchcodec is not installed correctly",
-                category=UserWarning,
-            )
+        # Run diarization (torchcodec warning is suppressed at module level)
+        try:
             annotation = pipeline(audio_input, **inference_kwargs)  # type: ignore[call-arg]
+        except Exception as exc:
+            logger.error(
+                "Diarization pipeline failed with error: %s. "
+                "Audio input: waveform shape=%s, dtype=%s, device=%s, sample_rate=%s",
+                exc,
+                audio_input["waveform"].shape,
+                audio_input["waveform"].dtype,
+                audio_input["waveform"].device,
+                audio_input.get("sample_rate"),
+            )
+            raise
 
-        # Map pyannote's internal SPEAKER_XX labels to friendly "Speaker N" names
+        # Map pyannote's internal labels to friendly "Speaker N" names
         speaker_map: Dict[str, str] = {}
         speaker_counter = 1
         segments: List[SpeakerSegment] = []
 
-        for turn, _, raw_label in annotation.itertracks(yield_label=True):
+        # pyannote 4.x returns a DiarizeOutput with .speaker_diarization attribute
+        # which is an Annotation object
+        logger.info("Diarization output type: %s", type(annotation))
+        
+        try:
+            # pyannote 4.x: access the speaker_diarization Annotation from DiarizeOutput
+            annotation_obj = annotation.speaker_diarization
+            logger.info("Using annotation.speaker_diarization (pyannote 4.x DiarizeOutput)")
+        except AttributeError:
+            # Fallback for older versions: the result IS already an Annotation
+            logger.info("No speaker_diarization attribute; assuming direct Annotation object")
+            annotation_obj = annotation
+
+        # Iterate over annotation tracks
+        for turn, _, raw_label in annotation_obj.itertracks(yield_label=True):
             if raw_label not in speaker_map:
                 speaker_map[raw_label] = f"Speaker {speaker_counter}"
                 speaker_counter += 1

@@ -10,10 +10,11 @@ from sqlalchemy import engine_from_config, pool
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-# Import the SQLAlchemy Base and all ORM models so Alembic can detect them.
+# Import Base and ALL ORM models so Alembic autogenerate can detect every table.
+# models/__init__.py imports every model in one place; importing it here is
+# sufficient — no need to list each model individually.
 from backend.database.database import Base
-from backend.models.user import User
-from backend.models.meeting import Meeting
+import backend.models  # noqa: F401  — registers all models on Base.metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

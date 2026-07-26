@@ -181,6 +181,71 @@ class Settings:
     # If empty, the system PATH is searched automatically.
     FFMPEG_PATH: str = os.getenv("FFMPEG_PATH", "")
 
+    # ==========================
+    # Phase 3 — Chunking
+    # ==========================
+
+    # Target chunk size in words
+    CHUNK_SIZE_WORDS: int = int(os.getenv("CHUNK_SIZE_WORDS", "120"))
+
+    # Overlap between consecutive chunks in words
+    CHUNK_OVERLAP_WORDS: int = int(os.getenv("CHUNK_OVERLAP_WORDS", "20"))
+
+    # Minimum words in a chunk before it is merged with the previous one
+    CHUNK_MIN_WORDS: int = int(os.getenv("CHUNK_MIN_WORDS", "15"))
+
+    # ==========================
+    # Phase 3 — Embeddings
+    # ==========================
+
+    # HuggingFace sentence-transformers model for embeddings
+    EMBEDDING_MODEL: str = os.getenv(
+        "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
+    )
+
+    # Dimensionality of the embedding vectors (must match the model)
+    EMBEDDING_DIMENSION: int = int(os.getenv("EMBEDDING_DIMENSION", "384"))
+
+    # Maximum sentences per embedding batch (tune for available VRAM)
+    EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
+
+    # ==========================
+    # Phase 3 — Vector Store
+    # ==========================
+
+    # Number of similar chunks to return from a similarity search
+    VECTOR_SEARCH_TOP_K: int = int(os.getenv("VECTOR_SEARCH_TOP_K", "5"))
+
+    # Minimum cosine similarity score [0, 1] to include a chunk in results
+    VECTOR_SEARCH_MIN_SCORE: float = float(
+        os.getenv("VECTOR_SEARCH_MIN_SCORE", "0.3")
+    )
+
+    # ==========================
+    # Phase 3 — RAG Context
+    # ==========================
+
+    # Maximum tokens allowed in the context window sent to the LLM
+    RAG_MAX_CONTEXT_TOKENS: int = int(os.getenv("RAG_MAX_CONTEXT_TOKENS", "3000"))
+
+    # ==========================
+    # Phase 3 — Groq LLM
+    # ==========================
+
+    # Groq API key — required for the chat service
+    GROQ_API_KEY: str = os.getenv(
+        "GROQ_API_KEY", os.getenv("AI_GROQ_API_KEY", "")
+    )
+
+    # Groq model to use for chat completions
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+    # Maximum tokens for the LLM answer
+    GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "1024"))
+
+    # LLM temperature [0.0 – 1.0]
+    GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
+
     def __init__(self) -> None:
         # Fail fast if critical secrets are missing
         if not self.SECRET_KEY:
