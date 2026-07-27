@@ -59,9 +59,11 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 201:
-        print("\n❌ Registration failed!")
-        return False
+    assert response.status_code == 201, (
+    f"\n❌ Registration failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     print("✓ Registration successful")
     
@@ -77,13 +79,16 @@ def test_workflow():
         }
     )
     print_response(response)
-    
-    if response.status_code != 200:
-        print("\n❌ Login failed!")
-        return False
+
+    assert response.status_code == 200, (
+    f"\n❌ Login failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     token_data = response.json()
-    access_token = token_data["access_token"]
+    access_token = token_data.get("access_token")
+    assert access_token, "Access token is missing from login response."
     print(f"✓ Login successful")
     print(f"  Token (first 20 chars): {access_token[:20]}...")
     
@@ -102,9 +107,11 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 200:
-        print("\n❌ Authorization test failed!")
-        return False
+    assert response.status_code == 200, (
+    f"\n❌ Authorization test failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     print("✓ Authorization working")
     
@@ -122,12 +129,15 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 201:
-        print("\n❌ Meeting creation failed!")
-        return False
+    assert response.status_code == 201, (
+    f"\n❌ Meeting creation failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     meeting_data = response.json()
-    meeting_id = meeting_data["id"]
+    meeting_id = meeting_data.get("id")
+    assert meeting_id is not None, "Meeting ID was not returned."
     print(f"✓ Meeting created with ID: {meeting_id}")
     
     # ==========================================================================
@@ -140,9 +150,11 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 200:
-        print("\n❌ List meetings failed!")
-        return False
+    assert response.status_code == 200, (
+    f"\n❌ List meetings failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     meetings = response.json()
     print(f"✓ Found {len(meetings)} meeting(s)")
@@ -167,11 +179,12 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 200:
-        print("\n❌ File upload failed!")
-        print("Note: This might fail if Supabase credentials are not configured.")
-        print("Check your .env file for SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
-        return False
+    assert response.status_code == 200, (
+    f"\n❌ File upload failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}\n"
+    "Check your Supabase configuration if needed."
+    )
     
     upload_data = response.json()
     print(f"✓ File uploaded successfully")
@@ -189,9 +202,11 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 200:
-        print("\n❌ Get meeting details failed!")
-        return False
+    assert response.status_code == 200, (
+    f"\n❌ Get meeting details failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     print("✓ Meeting details retrieved")
     
@@ -205,9 +220,11 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 200:
-        print("\n❌ List meetings failed!")
-        return False
+    assert response.status_code == 200, (
+    f"\n❌ List meetings failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     meetings = response.json()
     print(f"✓ Found {len(meetings)} meeting(s)")
@@ -222,14 +239,19 @@ def test_workflow():
     )
     print_response(response)
     
-    if response.status_code != 200:
-        print("\n❌ Generate download URL failed!")
-        return False
+    assert response.status_code == 200, (
+    f"\n❌ Generate download URL failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     download_data = response.json()
     print(f"✓ Download URL generated")
     print(f"  Expires in: {download_data.get('expires_in')} seconds")
-    print(f"  URL (first 50 chars): {download_data.get('download_url')[:50]}...")
+    download_url = download_data.get("download_url")
+    assert download_url, "Download URL was not returned."
+
+    print(f"  URL (first 50 chars): {download_url[:50]}...")
     
     # ==========================================================================
     # STEP 10: Delete Meeting
@@ -241,9 +263,11 @@ def test_workflow():
     )
     print(f"Status: {response.status_code}")
     
-    if response.status_code != 204:
-        print("\n❌ Delete meeting failed!")
-        return False
+    assert response.status_code == 204, (
+    f"\n❌ Delete meeting failed!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     print("✓ Meeting deleted successfully")
     
@@ -257,9 +281,11 @@ def test_workflow():
     )
     print(f"Status: {response.status_code}")
     
-    if response.status_code != 404:
-        print("\n❌ Meeting still exists after deletion!")
-        return False
+    assert response.status_code == 404, (
+    f"\n❌ Meeting still exists after deletion!\n"
+    f"Status: {response.status_code}\n"
+    f"Response: {response.text}"
+    )
     
     print("✓ Meeting successfully deleted (404 returned)")
     
@@ -280,18 +306,18 @@ def test_workflow():
     print("  ✓ Signed download URL generation")
     print("  ✓ Meeting deletion (with storage cleanup)")
     print(f"\n{'='*70}")
-    
-    return True
-
+    # Test completed successfully
 
 if __name__ == "__main__":
     try:
-        success = test_workflow()
-        if not success:
-            print("\n❌ TEST WORKFLOW FAILED")
-            exit(1)
+        test_workflow()
+        print("\n✅ TEST WORKFLOW COMPLETED SUCCESSFULLY")
     except requests.exceptions.ConnectionError:
-        print("\n❌ Cannot connect to server. Make sure the backend is running at http://localhost:8000")
+        print("\n❌ Cannot connect to server.")
+        print("Make sure the backend is running at http://localhost:8000")
+        exit(1)
+    except AssertionError as e:
+        print(e)
         exit(1)
     except Exception as e:
         print(f"\n❌ Unexpected error: {e}")
