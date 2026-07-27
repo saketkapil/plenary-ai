@@ -21,6 +21,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.models.meeting import MeetingStatus
+from backend.schemas.ocr_result import OCRResultResponse
 
 
 # ---------------------------------------------------------------------------
@@ -120,6 +121,14 @@ class MeetingDetailResponse(BaseModel):
     error_message:           Optional[str]      = None
     processing_started_at:   Optional[datetime] = None
     processing_completed_at: Optional[datetime] = None
+
+    # AI pipeline outputs
+    language:           Optional[str] = None
+    duration:           Optional[float] = None
+    raw_transcript:     Optional[str] = None
+    transcript:         Optional[str] = None
+    speaker_transcript: Optional[str] = None
+    ocr_results:        Optional[str] = None
 
     created_at: datetime
     updated_at: Optional[datetime] = None

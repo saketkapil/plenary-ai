@@ -113,34 +113,33 @@ def test_successful_processing():
         meeting_db = db.get(Meeting, meeting.id)
 
         # Verify transcript was persisted
-        refreshed = db.get(Meeting, meeting.id)
-        transcripts = refreshed.transcripts
+        transcripts = meeting_db.transcripts
         assert len(transcripts) > 0, "Expected transcripts to be persisted"
         print(f"Transcripts persisted: {len(transcripts)} segments")
 
         # Verify OCR was persisted
-        ocr_results = db.query(Meeting).get(meeting.id).ocr_results
+        ocr_results = meeting_db.ocr_results
         print(f"OCR results persisted: {len(ocr_results)} regions")
 
         # Verify summary was persisted
-        summaries = db.get(Meeting, meeting.id).summaries
+        summaries = meeting_db.summaries
         assert len(summaries) > 0, "Expected summary to be persisted"
         print("Summary persisted")
 
         # Verify action items were persisted
-        action_items = db.get(Meeting, meeting.id).action_items
+        action_items = meeting_db.action_items
         print(f"Action items persisted: {len(action_items)} items")
 
         # Verify key decisions were persisted
-        key_decisions = db.get(Meeting, meeting.id).key_decisions
+        key_decisions = meeting_db.key_decisions
         print(f"Key decisions persisted: {len(key_decisions)} decisions")
 
         # Verify questions were persisted
-        questions = db.get(Meeting, meeting.id).meeting_questions
+        questions = meeting_db.meeting_questions
         print(f"Questions persisted: {len(questions)} Q&A pairs")
 
         # Verify processing logs were created
-        logs = db.get(Meeting, meeting.id).processing_logs
+        logs = meeting_db.processing_logs
         assert len(logs) > 0, "Expected processing logs to be created"
         print(f"Processing logs created: {len(logs)} entries")
 

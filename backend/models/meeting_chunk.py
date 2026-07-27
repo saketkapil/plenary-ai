@@ -8,7 +8,7 @@ No embedding vector column yet — that's a later phase.
 
 import enum
 
-from sqlalchemy import Column, Integer, Text, String, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, Text, String, DateTime, Float, ForeignKey, JSON, func
 from sqlalchemy.orm import relationship
 
 from backend.database.database import Base
@@ -29,6 +29,10 @@ class MeetingChunk(Base):
     
     chunk_index = Column(Integer, nullable=False)
     text = Column(Text, nullable=False)
+    speaker = Column(String(255), nullable=True)
+    start_time = Column(Float, nullable=True)
+    end_time = Column(Float, nullable=True)
+    chunk_metadata = Column(JSON, nullable=True)
     embedding_status = Column(
         String(50),
         nullable=False,

@@ -69,7 +69,7 @@ def _validate_file_size(size_bytes: int) -> None:
     
     if size_bytes > max_bytes:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code= status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"File size ({size_bytes / (1024*1024):.2f} MB) exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB"
         )
     
