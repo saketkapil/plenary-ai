@@ -47,8 +47,6 @@ if not DATABASE_URL:
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
-    # For SQLite: allow foreign keys and ensure check_same_thread=False for async safety
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {},
 )
 
 # ---------------------------------------------------------

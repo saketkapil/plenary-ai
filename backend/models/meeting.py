@@ -26,8 +26,7 @@ class MeetingStatus(str, enum.Enum):
     and existing rows are never at risk during migrations.
 
     Terminal states:
-        COMPLETED     — happy path end state (AI pipeline finished)
-        SUMMARY_READY — alias kept for backward compatibility
+        SUMMARY_READY — happy path end state
         FAILED        — reachable from any non-terminal state
     """
     # Legacy / pre-Phase-2.1 value kept so old rows remain valid
@@ -38,9 +37,6 @@ class MeetingStatus(str, enum.Enum):
     QUEUED             = "queued"
     PROCESSING         = "processing"
     TRANSCRIBED        = "transcribed"
-    DIARIZED           = "diarized"
-    OCR_COMPLETE       = "ocr_complete"
-    COMPLETED          = "completed"
     EMBEDDING_COMPLETE = "embedding_complete"
     SUMMARY_READY      = "summary_ready"
     FAILED             = "failed"
@@ -81,26 +77,6 @@ class Meeting(Base):
     # Populated when the pipeline reaches a terminal success state.
     processing_completed_at = Column(DateTime(timezone=True), nullable=True)
 
-    # -------- AI Pipeline Outputs --------
-    # Detected language code (e.g. "en", "fr")
-    language = Column(String(10), nullable=True)
-
-    # Duration of the audio/video in seconds
-    duration = Column(Float, nullable=True)
-
-    # Raw transcript text from Whisper (no speaker labels)
-    raw_transcript = Column(Text, nullable=True)
-
-    # Cleaned plain-text transcript (filler words removed, grammar corrected)
-    transcript = Column(Text, nullable=True)
-
-    # Full speaker-attributed transcript as a JSON string.
-    # Schema: list of {speaker, start, end, paragraph}
-    speaker_transcript = Column(Text, nullable=True)
-
-    # OCR results as a JSON string.
-    # Schema: list of {timestamp, text}
-  
     # -------- Timestamps --------
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(

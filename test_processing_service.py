@@ -119,6 +119,7 @@ def test_successful_processing():
 
         # Verify OCR was persisted
         ocr_results = meeting_db.ocr_results
+        ocr_results = meeting_db.ocr_results
         print(f"OCR results persisted: {len(ocr_results)} regions")
 
         # Verify summary was persisted

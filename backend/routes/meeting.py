@@ -23,8 +23,8 @@ from backend.schemas.meeting import (
     MeetingUploadResponse,
     MeetingDetailResponse,
     MeetingListResponse,
-    PipelineResultResponse,
     SignedUrlResponse,
+    PipelineResultResponse,
 )
 from backend.auth.dependencies import get_current_user
 from backend.services.meeting_service import upload_meeting_file
@@ -169,20 +169,18 @@ def update_meeting(
 )
 def upload_meeting(
     meeting_id: int,
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(..., description="Meeting file (mp3, wav, mp4, m4a, or pdf)"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
     Upload a file to an existing meeting.
-
+    
     Accepts audio files (mp3, wav, m4a), video files (mp4), or documents (pdf).
     Maximum file size is configurable (default 500MB).
-
-    The file is uploaded to Supabase Storage, the meeting record is updated
-    with file metadata, and the AI processing pipeline is queued automatically
-    as a background task.
+    
+    The file is uploaded to Supabase Storage and the meeting record
+    is updated with file metadata.
     """
     meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
 
@@ -198,14 +196,8 @@ def upload_meeting(
         file=file,
         db=db,
     )
-
-    # Queue the AI pipeline — runs asynchronously, does not block the response
-    background_tasks.add_task(run_pipeline_background, updated_meeting.id)
-    logger.info(
-        "User %d uploaded file to meeting %d — AI pipeline queued",
-        current_user.id, meeting_id,
-    )
-
+    
+    logger.info(f"User {current_user.id} uploaded file to meeting {meeting_id}")
     return updated_meeting
 
 
