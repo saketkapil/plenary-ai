@@ -18,6 +18,15 @@ class UserCreate(BaseModel):
     full_name: str
     email: EmailStr
     password: str
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "full_name": "John Doe",
+                "email": "john@example.com",
+                "password": "SecurePass123!",  # bcrypt max 72 bytes
+            }
+        }
 
 
 class UserLogin(BaseModel):

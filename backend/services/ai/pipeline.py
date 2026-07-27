@@ -1,0 +1,598 @@
+"""
+backend/services/ai/pipeline.py
+
+MeetingProcessingPipeline — the top-level orchestrator.
+
+Stages and DB status transitions
+---------------------------------
+UPLOADED
+  ↓  (download + preprocessing)
+PROCESSING        [progress=5]
+  ↓  (Whisper transcription)
+TRANSCRIBED       [progress=40]
+  ↓  (speaker diarization)
+DIARIZED          [progress=65]
+  ↓  (OCR)
+OCR_COMPLETE      [progress=80]
+  ↓  (transcript cleaning + DB persist)
+COMPLETED         [progress=85]   ← transcript + chunks saved
+  ↓  (generate embeddings + store vectors)
+EMBEDDING_COMPLETE [progress=100]
+
+On any unrecoverable error:
+FAILED  (error_message set)
+
+Public API:
+    pipeline = MeetingProcessingPipeline()
+    result   = pipeline.process_meeting(meeting_id)
+
+The pipeline creates its own DB session so it is safe to call from
+FastAPI BackgroundTasks without inheriting the request-scoped session.
+
+Phase 3 Module 3: semantic chunking wired after transcript persist.
+Phase 3 Module 6: embedding generation wired after chunking.
+"""
+
+from __future__ import annotations
+
+import logging
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import List, Optional
+
+from sqlalchemy.orm import Session
+
+from backend.config import settings
+from backend.database.database import SessionLocal
+from backend.models.meeting import Meeting, MeetingStatus
+from backend.models.meeting_chunk import EmbeddingStatus
+from backend.models.ocr_result import OCRResult as OCRResultModel
+from backend.services.ai.models import (
+    CleanedParagraph,
+    DiarizationResult,
+    OCRResult as OCRResultService,
+    PipelineResult,
+    PreprocessingResult,
+    TranscriptionResult,
+)
+from backend.services.ai.preprocessing import AudioPreprocessor
+from backend.services.ai.transcription import TranscriptionService
+from backend.services.ai.diarization import SpeakerDiarizationService
+from backend.services.ai.ocr import OCRService
+from backend.services.ai.transcript_processor import TranscriptProcessor
+from backend.services.ai.chunking import ChunkRecord, SemanticChunker
+from backend.services.ai.utils import (
+    TempWorkspace,
+    download_meeting_file,
+    safe_json_dumps,
+    timed_stage,
+)
+from backend.repositories.meeting_chunk_repository import MeetingChunkRepository
+
+logger = logging.getLogger(__name__)
+
+
+class PipelineError(Exception):
+    """Raised when the pipeline encounters an unrecoverable error."""
+
+
+class MeetingProcessingPipeline:
+    """
+    Orchestrates all AI processing stages for a single meeting.
+
+    Non-critical stages (diarization, OCR, chunking, embeddings) catch
+    their own errors and continue with degraded output so a transcription
+    failure doesn't cause a complete loss.
+
+    Critical stages (preprocessing, transcription) re-raise as
+    PipelineError so the pipeline fails fast and marks the meeting FAILED.
+    """
+
+    def __init__(self) -> None:
+        self._preprocessor    = AudioPreprocessor()
+        self._transcription   = TranscriptionService()
+        self._diarization     = SpeakerDiarizationService()
+        self._ocr             = OCRService()
+        self._processor       = TranscriptProcessor()
+        self._chunker         = SemanticChunker.from_settings()
+        self._chunk_repo      = MeetingChunkRepository()
+
+    # ------------------------------------------------------------------
+    # Entry point
+    # ------------------------------------------------------------------
+
+    def process_meeting(self, meeting_id: int) -> Optional[PipelineResult]:
+        """
+        Run the full pipeline for *meeting_id*.
+
+        Opens and closes its own DB session so this is safe to call from
+        FastAPI BackgroundTasks or a Celery worker.
+        """
+        db: Session = SessionLocal()
+        try:
+            return self._run(meeting_id, db)
+        except PipelineError as exc:
+            self._mark_failed(meeting_id, db, str(exc))
+            logger.error("Pipeline FAILED for meeting %d: %s", meeting_id, exc)
+            return None
+        except Exception as exc:
+            self._mark_failed(meeting_id, db, traceback.format_exc())
+            logger.error(
+                "Unexpected pipeline error for meeting %d:\n%s",
+                meeting_id, traceback.format_exc(),
+            )
+            return None
+        finally:
+            db.close()
+
+    # ------------------------------------------------------------------
+    # Main pipeline flow
+    # ------------------------------------------------------------------
+
+    def _run(self, meeting_id: int, db: Session) -> PipelineResult:
+        """Execute all stages in order, updating DB progress after each."""
+
+        # ── 0. Load meeting ───────────────────────────────────────────
+        meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
+        if not meeting:
+            raise PipelineError(f"Meeting {meeting_id} not found in database")
+        if not meeting.file_key:
+            raise PipelineError(
+                f"Meeting {meeting_id} has no uploaded file (file_key is null)"
+            )
+
+        logger.info(
+            "Pipeline started — meeting_id=%d  file_key=%s",
+            meeting_id, meeting.file_key,
+        )
+
+        with TempWorkspace(meeting_id) as ws:
+
+            # ── 1. Download + preprocessing ───────────────────────────
+            self._update_status(
+                meeting, db,
+                status=MeetingStatus.PROCESSING,
+                progress=5,
+                started=True,
+            )
+            source_path         = self._stage_download(meeting.file_key, ws.path)
+            preprocessing_result = self._stage_preprocess(source_path, ws.path)
+            self._update_status(meeting, db, progress=10)
+
+            # ── 2. Transcription ──────────────────────────────────────
+            transcription_result = self._stage_transcribe(
+                preprocessing_result, ws.path
+            )
+            self._update_status(
+                meeting, db,
+                status=MeetingStatus.TRANSCRIBED,
+                progress=40,
+            )
+
+            # ── 3. Diarization ────────────────────────────────────────
+            diarization_result = self._stage_diarize(
+                preprocessing_result.processed_path
+            )
+            self._update_status(
+                meeting, db,
+                status=MeetingStatus.DIARIZED,
+                progress=65,
+            )
+
+            # ── 4. OCR ────────────────────────────────────────────────
+            ocr_result = self._stage_ocr(source_path, ws.subdir("ocr"))
+            self._update_status(
+                meeting, db,
+                status=MeetingStatus.OCR_COMPLETE,
+                progress=80,
+            )
+
+            # ── 5. Transcript cleaning ────────────────────────────────
+            speaker_segments  = self._diarization.merge_with_transcript(
+                diarization_result, transcription_result
+            )
+            
+            # Diagnostic check: if merge failed, log detailed reason
+            if not speaker_segments:
+                logger.warning(
+                    "[merge_transcript_diarization] Result is EMPTY for meeting %d. "
+                    "Transcription segments=%d, diarization segments=%d. "
+                    "Pipeline will continue with empty paragraphs.",
+                    meeting_id,
+                    len(transcription_result.segments),
+                    len(diarization_result.segments),
+                )
+            
+            processing_result = self._processor.process(speaker_segments)
+
+            # ── 6. Persist transcript + mark COMPLETED ────────────────
+            result = self._stage_persist(
+                meeting=meeting,
+                db=db,
+                preprocessing=preprocessing_result,
+                transcription=transcription_result,
+                ocr=ocr_result,
+                clean_transcript=processing_result.clean_text,
+                speaker_paragraphs=[p.model_dump() for p in processing_result.paragraphs],
+            )
+            # progress=85 — transcript saved, chunks + embeddings still pending
+            self._update_status(meeting, db, progress=85)
+
+            # ── 7. Semantic chunking → save to meeting_chunks ─────────
+            chunk_records = self._stage_chunk(
+                meeting_id=meeting_id,
+                paragraphs=processing_result.paragraphs,
+                db=db,
+            )
+            self._update_status(meeting, db, progress=90)
+
+            # ── 8. Generate + store embeddings ────────────────────────
+            self._stage_embed(
+                meeting_id=meeting_id,
+                chunks=chunk_records,
+                db=db,
+            )
+
+            # ── 9. Final status ───────────────────────────────────────
+            self._update_status(
+                meeting, db,
+                status=MeetingStatus.EMBEDDING_COMPLETE,
+                progress=100,
+            )
+
+        logger.info(
+            "Pipeline COMPLETED — meeting_id=%d  duration=%.1fs  language=%s  chunks=%d",
+            meeting_id, result.duration, result.language, len(chunk_records),
+        )
+        return result
+
+    # ------------------------------------------------------------------
+    # Stage methods
+    # ------------------------------------------------------------------
+
+    def _stage_download(self, file_key: str, work_dir: Path) -> Path:
+        with timed_stage("download"):
+            try:
+                return download_meeting_file(file_key, work_dir)
+            except Exception as exc:
+                raise PipelineError(
+                    f"Failed to download '{file_key}': {exc}"
+                ) from exc
+
+    def _stage_preprocess(
+        self, source_path: Path, work_dir: Path
+    ) -> PreprocessingResult:
+        with timed_stage("preprocessing"):
+            try:
+                return self._preprocessor.process(source_path, work_dir)
+            except Exception as exc:
+                raise PipelineError(f"Audio preprocessing failed: {exc}") from exc
+
+    def _stage_transcribe(
+        self,
+        preprocessing: PreprocessingResult,
+        work_dir: Path,
+    ) -> TranscriptionResult:
+        with timed_stage("transcription"):
+            try:
+                audio_path = Path(preprocessing.processed_path)
+                segments   = preprocessing.segments or None
+                return self._transcription.transcribe(
+                    audio_path=audio_path,
+                    segments=segments,
+                )
+            except Exception as exc:
+                raise PipelineError(f"Transcription failed: {exc}") from exc
+
+    def _stage_diarize(self, audio_path: str) -> DiarizationResult:
+        with timed_stage("diarization"):
+            try:
+                return self._diarization.diarize(Path(audio_path))
+            except Exception as exc:
+                logger.warning(
+                    "[diarization] Failed (%s) — single-speaker fallback", exc
+                )
+                return DiarizationResult(segments=[], num_speakers=1)
+
+    def _stage_ocr(self, source_path: Path, ocr_work_dir: Path) -> OCRResult:
+        with timed_stage("ocr"):
+            try:
+                return self._ocr.extract(source_path, ocr_work_dir)
+            except Exception as exc:
+                logger.warning("[ocr] Failed (%s) — skipping", exc)
+                return OCRResult(
+                    frames=[],
+                    engine_used="none",
+                    total_frames_sampled=0,
+                    frames_with_text=0,
+                )
+
+    def _stage_persist(
+        self,
+        meeting: Meeting,
+        db: Session,
+        preprocessing: PreprocessingResult,
+        transcription: TranscriptionResult,
+        ocr: OCRResult,
+        clean_transcript: str,
+        speaker_paragraphs: list,
+    ) -> PipelineResult:
+        """
+        Write transcript + OCR to the Meeting row and mark COMPLETED.
+        
+        Stores cleaned transcript as JSON in meeting.speaker_transcript for
+        immutable audit trail (not normalized into separate table).
+        """
+        logger.info("[persist] Saving transcript for meeting %d", meeting.id)
+
+        # Persist meeting fields
+        meeting.language           = transcription.language
+        meeting.duration           = preprocessing.duration_seconds
+        meeting.raw_transcript     = transcription.raw_text
+        meeting.transcript         = clean_transcript
+        meeting.speaker_transcript = safe_json_dumps(speaker_paragraphs)  # ← Use JSON utility
+        meeting.status             = MeetingStatus.COMPLETED.value
+        meeting.progress           = 85
+        meeting.processing_completed_at = datetime.now(timezone.utc)
+
+        db.commit()
+        db.refresh(meeting)
+        
+        # Persist OCR frames with service metadata
+        meeting.ocr_results.clear()
+        for idx, frame in enumerate(ocr.frames):
+            meeting.ocr_results.append(
+                OCRResultModel(
+                    meeting_id=meeting.id,
+                    frame_timestamp=frame.timestamp_seconds,
+                    text=frame.text,
+                    confidence=frame.confidence,
+                    # Store engine metadata on the FIRST frame (for audit trail)
+                    engine_used=ocr.engine_used if idx == 0 else None,
+                    total_frames_sampled=ocr.total_frames_sampled if idx == 0 else None,
+                    frames_with_text=ocr.frames_with_text if idx == 0 else None,
+                )
+            )
+        
+        db.commit()
+        
+        logger.info(
+            "[persist] Completed — transcript=%d chars, paragraphs=%d, ocr_frames=%d",
+            len(clean_transcript), len(speaker_paragraphs), len(ocr.frames),
+        )
+
+        return PipelineResult(
+            meeting_id=meeting.id,
+            duration=preprocessing.duration_seconds,
+            language=transcription.language,
+            raw_transcript=transcription.raw_text,
+            transcript=clean_transcript,
+            speaker_transcript=speaker_paragraphs,
+            ocr_results=[
+                {
+                    "timestamp": f.timestamp,
+                    "timestamp_seconds": f.timestamp_seconds,
+                    "text": f.text,
+                    "confidence": f.confidence,
+                }
+                for f in ocr.frames
+            ],
+            status="COMPLETED",
+        )
+
+    def _stage_chunk(
+        self,
+        meeting_id: int,
+        paragraphs: List[CleanedParagraph],
+        db: Session,
+    ) -> List[ChunkRecord]:
+        """
+        Chunk the cleaned transcript and persist via MeetingChunkRepository.
+
+        Non-critical — a failure logs a warning and returns [] so the pipeline
+        can still finish with transcript + embeddings skipped.
+        """
+        with timed_stage("chunking"):
+            # Check input quality
+            if not paragraphs:
+                logger.warning(
+                    "[chunking] Received ZERO paragraphs for meeting %d. "
+                    "Check that transcript processing succeeded. "
+                    "Root cause: diarization may have failed or transcript was empty.",
+                    meeting_id,
+                )
+                return []
+            
+            logger.debug(
+                "[chunking] Starting with %d paragraphs (%d words total)",
+                len(paragraphs),
+                sum(len(p.paragraph.split()) for p in paragraphs),
+            )
+            
+            try:
+                chunks = self._chunker.chunk(paragraphs)
+                if not chunks:
+                    logger.warning(
+                        "[chunking] SemanticChunker produced 0 chunks from %d paragraphs. "
+                        "Paragraphs may be too short or fragmented. "
+                        "Check CHUNK_SIZE_WORDS and MIN_CHUNK_WORDS settings.",
+                        len(paragraphs),
+                    )
+                    return []
+
+                # Pass the pipeline's open session so the inserts join the
+                # same transaction.  The repository will NOT commit — the
+                # pipeline controls that via _update_status.
+                saved = self._chunk_repo.save_chunks(
+                    meeting_id=meeting_id,
+                    chunk_records=chunks,
+                    db=db,
+                )
+                # Commit after bulk insert to make chunks visible
+                db.commit()
+                logger.info(
+                    "[chunking] Saved %d chunks for meeting %d from %d paragraphs",
+                    saved, meeting_id, len(paragraphs),
+                )
+                return chunks
+
+            except Exception as exc:
+                logger.warning(
+                    "[chunking] Failed (%s) — skipping chunks for meeting %d",
+                    exc, meeting_id,
+                )
+                return []
+
+    def _stage_embed(
+        self,
+        meeting_id: int,
+        chunks: List[ChunkRecord],
+        db: Session,
+    ) -> None:
+        """
+        Generate vector embeddings for every chunk and store them via
+        VectorStore.  Updates each chunk's embedding_status in the DB.
+
+        Non-critical — failures are logged and the chunk's status is set
+        to FAILED so the embedding worker can retry later.
+        """
+        if not chunks:
+            logger.info(
+                "[embeddings] No chunks to embed for meeting %d", meeting_id
+            )
+            return
+
+        with timed_stage("embeddings"):
+            try:
+                # Lazy import — EmbeddingService and VectorStore have heavy
+                # deps (sentence-transformers, pgvector) that must not be
+                # imported at module load time.
+                from backend.services.ai.embeddings import EmbeddingService
+                from backend.services.rag.vector_store import VectorStore
+
+                embedder     = EmbeddingService.from_settings()
+                vector_store = VectorStore()
+
+                # Fetch freshly-persisted ORM rows so we have their DB ids
+                db_chunks = self._chunk_repo.get_meeting_chunks(
+                    meeting_id, db=db
+                )
+                if not db_chunks:
+                    logger.warning(
+                        "[embeddings] DB chunks not found for meeting %d", meeting_id
+                    )
+                    return
+
+                texts = [c.text for c in db_chunks]
+
+                # Generate all embeddings in one batched call
+                vectors = embedder.generate_embeddings_batch(texts)
+
+                succeeded: List[int] = []
+                failed:    List[int] = []
+
+                for db_chunk, vector in zip(db_chunks, vectors):
+                    try:
+                        vector_store.upsert_embedding(
+                            db=db,
+                            chunk_id=db_chunk.id,
+                            meeting_id=meeting_id,
+                            embedding=vector,
+                        )
+                        succeeded.append(db_chunk.id)
+                    except Exception as chunk_exc:
+                        logger.warning(
+                            "[embeddings] Failed for chunk_id=%d: %s",
+                            db_chunk.id, chunk_exc,
+                        )
+                        failed.append(db_chunk.id)
+
+                # Batch-update statuses
+                if succeeded:
+                    from backend.crud.meeting_chunk import bulk_update_embedding_status
+                    bulk_update_embedding_status(
+                        db, succeeded, EmbeddingStatus.COMPLETED
+                    )
+                if failed:
+                    from backend.crud.meeting_chunk import bulk_update_embedding_status
+                    bulk_update_embedding_status(
+                        db, failed, EmbeddingStatus.FAILED
+                    )
+
+                db.commit()
+                logger.info(
+                    "[embeddings] meeting %d — %d embedded, %d failed",
+                    meeting_id, len(succeeded), len(failed),
+                )
+
+            except Exception as exc:
+                logger.warning(
+                    "[embeddings] Embedding stage failed for meeting %d: %s — "
+                    "chunks remain PENDING for retry",
+                    meeting_id, exc,
+                )
+            finally:
+                # Cleanup GPU memory regardless of success/failure
+                try:
+                    import torch
+                    torch.cuda.empty_cache()
+                    logger.debug("GPU cache cleared after embedding stage")
+                except Exception:
+                    pass  # torch may not have CUDA support
+
+    # ------------------------------------------------------------------
+    # DB helpers
+    # ------------------------------------------------------------------
+
+    def _update_status(
+        self,
+        meeting: Meeting,
+        db: Session,
+        status: Optional[MeetingStatus] = None,
+        progress: Optional[int] = None,
+        started: bool = False,
+    ) -> None:
+        if status is not None:
+            meeting.status = status.value
+            logger.info(
+                "[pipeline] meeting_id=%d → %s (%d%%)",
+                meeting.id, status.value, progress or meeting.progress,
+            )
+        if progress is not None:
+            meeting.progress = progress
+        if started:
+            meeting.processing_started_at = datetime.now(timezone.utc)
+        db.commit()
+
+    def _mark_failed(
+        self, meeting_id: int, db: Session, reason: str
+    ) -> None:
+        try:
+            meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
+            if meeting:
+                meeting.status        = MeetingStatus.FAILED.value
+                meeting.error_message = reason[:2000]
+                meeting.processing_completed_at = datetime.now(timezone.utc)
+                db.commit()
+        except Exception as db_exc:
+            logger.error(
+                "Could not mark meeting %d as FAILED: %s", meeting_id, db_exc
+            )
+
+
+# ---------------------------------------------------------------------------
+# Module-level entry point for BackgroundTasks
+# ---------------------------------------------------------------------------
+
+def run_pipeline_background(meeting_id: int) -> None:
+    """
+    Top-level function to pass to FastAPI BackgroundTasks.
+
+    Usage in a route::
+
+        background_tasks.add_task(run_pipeline_background, meeting.id)
+    """
+    logger.info("Background pipeline starting for meeting_id=%d", meeting_id)
+    MeetingProcessingPipeline().process_meeting(meeting_id)
+    logger.info("Background pipeline finished for meeting_id=%d", meeting_id)

@@ -1,16 +1,9 @@
 """
-services/ai/__init__.py
+services/ai package.
 
-AI service interface layer.
-
-This package defines the contract between the processing service and AI/LLM
-services. The processing service depends only on the interfaces, not on
-concrete implementations.
-
-Design:
-- AIInterface: Abstract base class defining the required methods
-- MockAI: Mock implementation for development/testing (no real AI logic)
-- Future: Real implementations (Whisper, LLM, etc.) would implement AIInterface
+This package exposes:
+- The legacy AI interface contract used by ProcessingService/MockAI.
+- The phase-2 pipeline entrypoints used by API/background tasks.
 """
 
 from abc import ABC, abstractmethod
@@ -18,8 +11,15 @@ from typing import List, Optional
 
 from pydantic import BaseModel
 
+from backend.services.ai.pipeline import (
+    MeetingProcessingPipeline,
+    run_pipeline_background,
+)
+
 
 __all__ = [
+    "MeetingProcessingPipeline",
+    "run_pipeline_background",
     "AIInterface",
     "TranscriptionSegment",
     "TranscriptionResult",

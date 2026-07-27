@@ -102,7 +102,7 @@ class MeetingResponse(BaseModel):
 class MeetingDetailResponse(BaseModel):
     """
     Detailed meeting response — GET /meetings/{id}.
-    Adds file metadata on top of MeetingResponse.
+    Adds file metadata and AI pipeline outputs on top of MeetingResponse.
     """
     id:          int
     title:       str
@@ -120,6 +120,14 @@ class MeetingDetailResponse(BaseModel):
     error_message:           Optional[str]      = None
     processing_started_at:   Optional[datetime] = None
     processing_completed_at: Optional[datetime] = None
+
+    # AI pipeline outputs
+    language:           Optional[str] = None
+    duration:           Optional[float] = None
+    raw_transcript:     Optional[str] = None
+    transcript:         Optional[str] = None
+    speaker_transcript: Optional[str] = None
+    ocr_results:        Optional[str] = None
 
     created_at: datetime
     updated_at: Optional[datetime] = None
@@ -169,3 +177,20 @@ class SignedUrlResponse(BaseModel):
     """Response containing a temporary signed download URL."""
     download_url: str = Field(..., description="Temporary signed URL for downloading the file")
     expires_in:   int = Field(..., description="URL expiration time in seconds")
+
+
+class PipelineResultResponse(BaseModel):
+    """
+    Response returned by GET /meetings/{id}/result once processing is complete.
+    Contains all AI-generated outputs in parsed form.
+    """
+    meeting_id:         int
+    status:             MeetingStatus
+    language:           Optional[str]  = None
+    duration:           Optional[float] = None
+    raw_transcript:     Optional[str]  = None
+    transcript:         Optional[str]  = None
+    speaker_transcript: Optional[list] = None   # parsed JSON list
+    ocr_results:        Optional[list] = None   # parsed JSON list
+
+    model_config = ConfigDict(from_attributes=True)
