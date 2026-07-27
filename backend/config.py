@@ -258,11 +258,8 @@ class Settings:
                 "DATABASE_URL is not set. Add it to your .env file."
             )
 
-        if not self.SUPABASE_URL or not self.SUPABASE_SERVICE_ROLE_KEY:
-            raise ValueError(
-                "Supabase credentials are not set. Add SUPABASE_URL and "
-                "SUPABASE_SERVICE_ROLE_KEY to your .env file."
-            )
+        # Supabase is optional — if not configured, storage falls back to local filesystem
+        # (see storage_service.py for implementation)
 
 
 # Import this everywhere:
