@@ -24,7 +24,7 @@ Usage:
     service.process(meeting_id)
 
 """
-
+from datetime import datetime
 import logging
 from typing import Optional
 
@@ -526,12 +526,17 @@ class ProcessingService:
             action_items: List of ActionItem objects from AI service
         """
         for item in action_items:
+            deadline = item.deadline
+
+            if isinstance(deadline, str):
+                deadline = datetime.strptime(deadline, "%Y-%m-%d")
+
             action_item = ActionItem(
                 meeting_id=meeting.id,
                 task=item.task,
                 assignee=item.assignee,
-                deadline=item.deadline,
-                status="open",  # Default status for new action items
+                deadline=deadline,
+                status="open",
             )
             self.db.add(action_item)
         

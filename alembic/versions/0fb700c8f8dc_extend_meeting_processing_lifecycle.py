@@ -27,7 +27,6 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 
-
 # revision identifiers, used by Alembic.
 revision: str = '0fb700c8f8dc'
 down_revision: Union[str, Sequence[str], None] = '27cbe61817bc'
@@ -60,7 +59,6 @@ def upgrade() -> None:
         'meetings',
         sa.Column('processing_completed_at', sa.DateTime(timezone=True), nullable=True),
     )
-
 
 def downgrade() -> None:
     """Remove the Phase 2.1 processing lifecycle columns."""

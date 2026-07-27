@@ -109,38 +109,41 @@ def test_successful_processing():
         print(f"  Status: {processed_meeting.status}")
         print(f"  Progress: {processed_meeting.progress}%")
         
+        # Fetch the meeting once using SQLAlchemy 2.x API
+        meeting_db = db.get(Meeting, meeting.id)
+
         # Verify transcript was persisted
         refreshed = db.get(Meeting, meeting.id)
         transcripts = refreshed.transcripts
         assert len(transcripts) > 0, "Expected transcripts to be persisted"
         print(f"Transcripts persisted: {len(transcripts)} segments")
-        
+
         # Verify OCR was persisted
-        ocr_results = db.get(Meeting, meeting.id).ocr_results
+        ocr_results = db.query(Meeting).get(meeting.id).ocr_results
         print(f"OCR results persisted: {len(ocr_results)} regions")
-        
+
         # Verify summary was persisted
         summaries = db.get(Meeting, meeting.id).summaries
         assert len(summaries) > 0, "Expected summary to be persisted"
         print("Summary persisted")
-        
+
         # Verify action items were persisted
         action_items = db.get(Meeting, meeting.id).action_items
         print(f"Action items persisted: {len(action_items)} items")
-        
+
         # Verify key decisions were persisted
         key_decisions = db.get(Meeting, meeting.id).key_decisions
         print(f"Key decisions persisted: {len(key_decisions)} decisions")
-        
+
         # Verify questions were persisted
         questions = db.get(Meeting, meeting.id).meeting_questions
         print(f"Questions persisted: {len(questions)} Q&A pairs")
-        
+
         # Verify processing logs were created
         logs = db.get(Meeting, meeting.id).processing_logs
         assert len(logs) > 0, "Expected processing logs to be created"
         print(f"Processing logs created: {len(logs)} entries")
-        
+
         print("\nSUCCESS: Processing pipeline completed successfully")
         
     except Exception as e:
@@ -321,9 +324,6 @@ def test_failure_handling():
     db = SessionLocal()
     try:
         meeting = create_test_meeting(db)
-        
-        # Monkey-patch the AI client to raise an exception
-        from backend.services.processing_service import ProcessingService
         
         class FailingAI:
             def transcribe_audio(self, file_path, file_type):

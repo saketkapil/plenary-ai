@@ -17,7 +17,7 @@ that call Whisper, LLM APIs, etc.
 
 import random
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from backend.services.ai import (
@@ -136,19 +136,19 @@ class MockAI(AIInterface):
                 ActionItem(
                     task="Draft initial project requirements document",
                     assignee="Alice",
-                    deadline=(datetime.now().strftime("%Y-%m-%d")),
+                    deadline=datetime.now(timezone.utc),
                     priority="high",
                 ),
                 ActionItem(
                     task="Schedule follow-up planning session",
                     assignee="Bob",
-                    deadline=(datetime.now().strftime("%Y-%m-%d")),
+                    deadline=datetime.now(timezone.utc),
                     priority="medium",
                 ),
                 ActionItem(
                     task="Review API documentation",
                     assignee="Charlie",
-                    deadline=(datetime.now().strftime("%Y-%m-%d")),
+                    deadline=datetime.now(timezone.utc),
                     priority="low",
                 ),
             ],
