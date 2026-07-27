@@ -10,7 +10,7 @@ system (kept intentionally simple for this project).
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, status, Query
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Query
 from sqlalchemy.orm import Session
 
 from backend.database.database import get_db
@@ -23,13 +23,11 @@ from backend.schemas.meeting import (
     MeetingUploadResponse,
     MeetingDetailResponse,
     MeetingListResponse,
-    PipelineResultResponse,
     SignedUrlResponse,
 )
 from backend.auth.dependencies import get_current_user
 from backend.services.meeting_service import upload_meeting_file
 from backend.services import storage_service
-from backend.services.ai import run_pipeline_background
 from backend.config import settings
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
@@ -169,20 +167,18 @@ def update_meeting(
 )
 def upload_meeting(
     meeting_id: int,
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(..., description="Meeting file (mp3, wav, mp4, m4a, or pdf)"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
     Upload a file to an existing meeting.
-
+    
     Accepts audio files (mp3, wav, m4a), video files (mp4), or documents (pdf).
     Maximum file size is configurable (default 500MB).
-
-    The file is uploaded to Supabase Storage, the meeting record is updated
-    with file metadata, and the AI processing pipeline is queued automatically
-    as a background task.
+    
+    The file is uploaded to Supabase Storage and the meeting record
+    is updated with file metadata.
     """
     meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
 
@@ -198,14 +194,8 @@ def upload_meeting(
         file=file,
         db=db,
     )
-
-    # Queue the AI pipeline — runs asynchronously, does not block the response
-    background_tasks.add_task(run_pipeline_background, updated_meeting.id)
-    logger.info(
-        "User %d uploaded file to meeting %d — AI pipeline queued",
-        current_user.id, meeting_id,
-    )
-
+    
+    logger.info(f"User {current_user.id} uploaded file to meeting {meeting_id}")
     return updated_meeting
 
 
@@ -254,127 +244,6 @@ def get_download_url(
         download_url=signed_url,
         expires_in=settings.SIGNED_URL_EXPIRATION_SECONDS,
     )
-
-
-@router.get(
-    "/{meeting_id}/result",
-    response_model=PipelineResultResponse,
-    status_code=status.HTTP_200_OK,
-)
-def get_pipeline_result(
-    meeting_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Retrieve the AI pipeline output for a completed meeting.
-
-    Returns all AI-generated content: transcript, speaker transcript,
-    OCR results, language, and duration.
-
-    The speaker_transcript and ocr_results fields are returned as parsed
-    JSON lists (not raw strings) for convenient frontend consumption.
-
-    Raises:
-        404: If meeting not found
-        403: If user doesn't own the meeting
-        409: If processing has not completed yet
-    """
-    import json as _json
-
-    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
-
-    if meeting.status not in (
-        MeetingStatus.COMPLETED.value,
-        MeetingStatus.SUMMARY_READY.value,
-        MeetingStatus.EMBEDDING_COMPLETE.value,
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Meeting processing is not complete yet. "
-                f"Current status: {meeting.status}. "
-                "Poll GET /meetings/{id} for progress updates."
-            ),
-        )
-
-    # Parse JSON columns for the response
-    speaker_transcript = None
-    if meeting.speaker_transcript:
-        try:
-            speaker_transcript = _json.loads(meeting.speaker_transcript)
-        except _json.JSONDecodeError:
-            speaker_transcript = []
-
-    ocr_results = None
-    if meeting.ocr_results:
-        try:
-            ocr_results = _json.loads(meeting.ocr_results)
-        except _json.JSONDecodeError:
-            ocr_results = []
-
-    logger.info(
-        "User %d retrieved pipeline result for meeting %d",
-        current_user.id, meeting_id,
-    )
-
-    return PipelineResultResponse(
-        meeting_id=meeting.id,
-        status=MeetingStatus(meeting.status),
-        language=meeting.language,
-        duration=meeting.duration,
-        raw_transcript=meeting.raw_transcript,
-        transcript=meeting.transcript,
-        speaker_transcript=speaker_transcript,
-        ocr_results=ocr_results,
-    )
-
-
-@router.post(
-    "/{meeting_id}/reprocess",
-    response_model=MeetingResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-def reprocess_meeting(
-    meeting_id: int,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """
-    Re-trigger AI processing for a meeting that has already been uploaded.
-
-    Useful when a meeting is stuck in FAILED or a previous run produced
-    incomplete results.  Resets progress to 0 and queues the pipeline again.
-
-    Raises:
-        404: If meeting not found
-        403: If user doesn't own the meeting
-        400: If meeting has no uploaded file
-    """
-    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
-
-    if not meeting.file_key:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Meeting has no uploaded file. Upload a file first.",
-        )
-
-    # Reset to UPLOADED so the pipeline can start fresh
-    meeting.status = MeetingStatus.UPLOADED.value
-    meeting.progress = 0
-    meeting.error_message = None
-    meeting.processing_started_at = None
-    meeting.processing_completed_at = None
-    db.commit()
-    db.refresh(meeting)
-
-    background_tasks.add_task(run_pipeline_background, meeting.id)
-    logger.info(
-        "User %d triggered reprocessing for meeting %d",
-        current_user.id, meeting_id,
-    )
-    return meeting
 
 
 @router.delete("/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
