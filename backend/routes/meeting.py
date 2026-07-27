@@ -306,12 +306,17 @@ def get_pipeline_result(
         except _json.JSONDecodeError:
             speaker_transcript = []
 
-    ocr_results = None
-    if meeting.ocr_results:
-        try:
-            ocr_results = _json.loads(meeting.ocr_results)
-        except _json.JSONDecodeError:
-            ocr_results = []
+    ocr_results = [
+        {
+            "id": result.id,
+            "meeting_id": result.meeting_id,
+            "frame_timestamp": result.frame_timestamp,
+            "text": result.text,
+            "confidence": result.confidence,
+            "created_at": result.created_at,
+        }
+        for result in meeting.ocr_results
+    ]
 
     logger.info(
         "User %d retrieved pipeline result for meeting %d",

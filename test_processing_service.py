@@ -113,12 +113,7 @@ def test_successful_processing():
         meeting_db = db.get(Meeting, meeting.id)
 
         # Verify transcript was persisted
-<<<<<<< Updated upstream
-        refreshed = db.get(Meeting, meeting.id)
-        transcripts = refreshed.transcripts
-=======
         transcripts = meeting_db.transcripts
->>>>>>> Stashed changes
         assert len(transcripts) > 0, "Expected transcripts to be persisted"
         print(f"Transcripts persisted: {len(transcripts)} segments")
 
@@ -127,30 +122,11 @@ def test_successful_processing():
         print(f"OCR results persisted: {len(ocr_results)} regions")
 
         # Verify summary was persisted
-<<<<<<< Updated upstream
-        summaries = db.get(Meeting, meeting.id).summaries
-=======
         summaries = meeting_db.summaries
->>>>>>> Stashed changes
         assert len(summaries) > 0, "Expected summary to be persisted"
         print("Summary persisted")
 
         # Verify action items were persisted
-<<<<<<< Updated upstream
-        action_items = db.get(Meeting, meeting.id).action_items
-        print(f"Action items persisted: {len(action_items)} items")
-
-        # Verify key decisions were persisted
-        key_decisions = db.get(Meeting, meeting.id).key_decisions
-        print(f"Key decisions persisted: {len(key_decisions)} decisions")
-
-        # Verify questions were persisted
-        questions = db.get(Meeting, meeting.id).meeting_questions
-        print(f"Questions persisted: {len(questions)} Q&A pairs")
-
-        # Verify processing logs were created
-        logs = db.get(Meeting, meeting.id).processing_logs
-=======
         action_items = meeting_db.action_items
         print(f"Action items persisted: {len(action_items)} items")
 
@@ -164,7 +140,6 @@ def test_successful_processing():
 
         # Verify processing logs were created
         logs = meeting_db.processing_logs
->>>>>>> Stashed changes
         assert len(logs) > 0, "Expected processing logs to be created"
         print(f"Processing logs created: {len(logs)} entries")
 

@@ -131,24 +131,26 @@ class MockAI(AIInterface):
         Returns:
             AIInsights with fake action items, decisions, and questions
         """
+        deadline = datetime.now(timezone.utc).date().isoformat()
+
         return AIInsights(
             action_items=[
                 ActionItem(
                     task="Draft initial project requirements document",
                     assignee="Alice",
-                    deadline=datetime.now(timezone.utc),
+                    deadline=deadline,
                     priority="high",
                 ),
                 ActionItem(
                     task="Schedule follow-up planning session",
                     assignee="Bob",
-                    deadline=datetime.now(timezone.utc),
+                    deadline=deadline,
                     priority="medium",
                 ),
                 ActionItem(
                     task="Review API documentation",
                     assignee="Charlie",
-                    deadline=datetime.now(timezone.utc),
+                    deadline=deadline,
                     priority="low",
                 ),
             ],
