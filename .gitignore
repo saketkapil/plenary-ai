@@ -35,3 +35,27 @@ plenary-ai/AI_ENVIRONMENT_SETUP 3.md
 
 plenary-ai/ENVIRONMENT_STATUS 2.md
 plenary-ai/ENVIRONMENT_STATUS 3.md
+
+# AI Models
+models/
+# AI models
+models/
+
+# Generated meeting data
+meeting_data/
+
+# Local uploads/storage
+local_storage/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment
+.venv/
+.env
+
+# OS / IDE
+.vscode/
+.idea/
