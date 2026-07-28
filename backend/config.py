@@ -50,6 +50,36 @@ class Settings:
     )
 
     # ==========================
+    # Redis / Celery
+    # ==========================
+    REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    CELERY_BROKER_URL: str = os.getenv(
+        "CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    )
+    CELERY_RESULT_BACKEND: str = os.getenv(
+        "CELERY_RESULT_BACKEND", os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    )
+
+    # ==========================
+    # Vector DB
+    # ==========================
+    VECTOR_DB_URL: str = os.getenv("VECTOR_DB_URL", "")
+
+    # ==========================
+    # Celery task limits
+    # ==========================
+    # Soft limit warns the task; hard limit kills it.  Set generously so real
+    # Whisper/OCR jobs (which can take many minutes) aren't killed prematurely.
+    CELERY_TASK_SOFT_TIME_LIMIT: int = int(
+        os.getenv("CELERY_TASK_SOFT_TIME_LIMIT", str(30 * 60))   # 30 min
+    )
+    CELERY_TASK_TIME_LIMIT: int = int(
+        os.getenv("CELERY_TASK_TIME_LIMIT", str(60 * 60))         # 60 min
+    )
+    CELERY_MAX_RETRIES: int = int(os.getenv("CELERY_MAX_RETRIES", "3"))
+    CELERY_RETRY_BACKOFF: bool = os.getenv("CELERY_RETRY_BACKOFF", "true").lower() == "true"
+
+    # ==========================
     # Upload Settings
     # ==========================
     MAX_UPLOAD_SIZE_MB: int = int(
