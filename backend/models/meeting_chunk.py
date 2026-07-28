@@ -16,9 +16,10 @@ from backend.database.database import Base
 
 class EmbeddingStatus(str, enum.Enum):
     """Status of the embedding process for a chunk."""
-    PENDING = "pending"
-    EMBEDDED = "embedded"
-    FAILED = "failed"
+    PENDING   = "pending"
+    EMBEDDED  = "embedded"
+    COMPLETED = "completed"
+    FAILED    = "failed"
 
 
 class MeetingChunk(Base):

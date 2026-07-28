@@ -39,6 +39,7 @@ class MeetingStatus(str, enum.Enum):
     TRANSCRIBED        = "transcribed"
     EMBEDDING_COMPLETE = "embedding_complete"
     SUMMARY_READY      = "summary_ready"
+    COMPLETED          = "completed"
     FAILED             = "failed"
 
 

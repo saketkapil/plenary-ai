@@ -85,6 +85,18 @@ class Settings:
         ".mov",  # Sometimes users upload .mov files
     ]
 
+    # ==========================
+    # Groq LLM
+    # ==========================
+    GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+
+    # ==========================
+    # RAG / Context Builder
+    # ==========================
+    RAG_MAX_CONTEXT_TOKENS: int = int(
+        os.getenv("RAG_MAX_CONTEXT_TOKENS", "4000")
+    )
+
     def __init__(self) -> None:
         # Fail fast if critical secrets are missing
         if not self.SECRET_KEY:
