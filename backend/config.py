@@ -50,6 +50,29 @@ class Settings:
     )
 
     # ==========================
+    # AI / ML Models
+    # ==========================
+    AI_MODEL_CACHE_DIR: str = os.getenv(
+        "AI_MODEL_CACHE_DIR",
+        os.getenv("MODEL_CACHE_DIR", ".cache/ai_models"),
+    )
+    WHISPER_MODEL: str = os.getenv(
+        "WHISPER_MODEL",
+        os.getenv("AI_WHISPER_MODEL", "base"),
+    )
+    WHISPER_COMPUTE_TYPE: str = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
+    WHISPER_NUM_WORKERS: int = int(os.getenv("WHISPER_NUM_WORKERS", "1"))
+    EMBEDDING_MODEL: str = os.getenv(
+        "EMBEDDING_MODEL",
+        os.getenv(
+            "AI_EMBEDDING_MODEL",
+            "sentence-transformers/all-MiniLM-L6-v2",
+        ),
+    )
+    EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
+    EMBEDDING_DIMENSION: int = int(os.getenv("EMBEDDING_DIMENSION", "384"))
+
+    # ==========================
     # Redis / Celery
     # ==========================
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
