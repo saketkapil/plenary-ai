@@ -178,3 +178,17 @@ class SignedUrlResponse(BaseModel):
     """Response containing a temporary signed download URL."""
     download_url: str = Field(..., description="Temporary signed URL for downloading the file")
     expires_in:   int = Field(..., description="URL expiration time in seconds")
+
+
+class PipelineResultResponse(BaseModel):
+    """Response containing AI pipeline results for a completed meeting."""
+    meeting_id: int
+    status: MeetingStatus
+    language: Optional[str] = None
+    duration: Optional[float] = None
+    raw_transcript: Optional[str] = None
+    transcript: Optional[str] = None
+    speaker_transcript: Optional[list] = None
+    ocr_results: Optional[list[OCRResultResponse]] = None
+
+    model_config = ConfigDict(from_attributes=True)

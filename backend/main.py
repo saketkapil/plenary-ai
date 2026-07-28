@@ -19,9 +19,9 @@ from fastapi.responses import FileResponse
 from backend.database.database import Base, engine
 from backend.services import storage_service
 
-# Importing the model modules ensures their classes are registered on
-# Base's metadata before create_all() runs. (Unused import, but required.)
-from backend.models import user, meeting  # noqa: F401
+# Importing the model package registers every ORM table on Base.metadata
+# before the startup hook creates missing tables.
+from backend import models  # noqa: F401
 
 from backend.routes import auth as auth_routes
 from backend.routes import meeting as meeting_routes
@@ -45,6 +45,11 @@ app.add_middleware(
 
 app.include_router(auth_routes.router)
 app.include_router(meeting_routes.router)
+
+
+@app.on_event("startup")
+def create_db_tables() -> None:
+    Base.metadata.create_all(bind=engine)
 
 
 @app.get("/")
