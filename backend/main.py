@@ -25,6 +25,9 @@ from backend import models  # noqa: F401
 
 from backend.routes import auth as auth_routes
 from backend.routes import meeting as meeting_routes
+from backend.routes import processing as processing_routes
+from backend.routes import websocket as websocket_routes
+from backend.core.exceptions import add_exception_handlers
 
 # Create all tables that don't exist yet.
 
@@ -33,6 +36,9 @@ app = FastAPI(
     description="AI-Powered Meeting Intelligence Platform - Backend API",
     version="0.1.0",
 )
+
+# Register global exception handlers for the Phase 2 processing hierarchy.
+add_exception_handlers(app)
 
 # Allow the React dev server to call this API from the browser.
 app.add_middleware(
@@ -45,6 +51,8 @@ app.add_middleware(
 
 app.include_router(auth_routes.router)
 app.include_router(meeting_routes.router)
+app.include_router(processing_routes.router)
+app.include_router(websocket_routes.router)
 
 
 @app.on_event("startup")

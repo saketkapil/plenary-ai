@@ -37,9 +37,11 @@ class MeetingStatus(str, enum.Enum):
     QUEUED             = "queued"
     PROCESSING         = "processing"
     TRANSCRIBED        = "transcribed"
+    DIARIZED           = "diarized"
+    OCR_COMPLETE       = "ocr_complete"
+    COMPLETED          = "completed"
     EMBEDDING_COMPLETE = "embedding_complete"
     SUMMARY_READY      = "summary_ready"
-    COMPLETED          = "completed"
     FAILED             = "failed"
 
 
@@ -77,6 +79,14 @@ class Meeting(Base):
 
     # Populated when the pipeline reaches a terminal success state.
     processing_completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    # -------- Retry tracking (Phase 2 Module 5) --------
+    # Number of times this meeting has been manually retried via POST /retry.
+    # Does NOT count Celery's automatic internal retries (those are transparent).
+    retry_count = Column(Integer, nullable=False, default=0, server_default="0")
+
+    # Timestamp of the most recent manual retry request.
+    last_retry_at = Column(DateTime(timezone=True), nullable=True)
 
     # -------- Timestamps --------
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -50,6 +50,59 @@ class Settings:
     )
 
     # ==========================
+    # AI / ML Models
+    # ==========================
+    AI_MODEL_CACHE_DIR: str = os.getenv(
+        "AI_MODEL_CACHE_DIR",
+        os.getenv("MODEL_CACHE_DIR", ".cache/ai_models"),
+    )
+    WHISPER_MODEL: str = os.getenv(
+        "WHISPER_MODEL",
+        os.getenv("AI_WHISPER_MODEL", "base"),
+    )
+    WHISPER_COMPUTE_TYPE: str = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
+    WHISPER_NUM_WORKERS: int = int(os.getenv("WHISPER_NUM_WORKERS", "1"))
+    EMBEDDING_MODEL: str = os.getenv(
+        "EMBEDDING_MODEL",
+        os.getenv(
+            "AI_EMBEDDING_MODEL",
+            "sentence-transformers/all-MiniLM-L6-v2",
+        ),
+    )
+    EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
+    EMBEDDING_DIMENSION: int = int(os.getenv("EMBEDDING_DIMENSION", "384"))
+
+    # ==========================
+    # Redis / Celery
+    # ==========================
+    REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    CELERY_BROKER_URL: str = os.getenv(
+        "CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    )
+    CELERY_RESULT_BACKEND: str = os.getenv(
+        "CELERY_RESULT_BACKEND", os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    )
+
+    # ==========================
+    # Vector DB
+    # ==========================
+    VECTOR_DB_URL: str = os.getenv("VECTOR_DB_URL", "")
+
+    # ==========================
+    # Celery task limits
+    # ==========================
+    # Soft limit warns the task; hard limit kills it.  Set generously so real
+    # Whisper/OCR jobs (which can take many minutes) aren't killed prematurely.
+    CELERY_TASK_SOFT_TIME_LIMIT: int = int(
+        os.getenv("CELERY_TASK_SOFT_TIME_LIMIT", str(30 * 60))   # 30 min
+    )
+    CELERY_TASK_TIME_LIMIT: int = int(
+        os.getenv("CELERY_TASK_TIME_LIMIT", str(60 * 60))         # 60 min
+    )
+    CELERY_MAX_RETRIES: int = int(os.getenv("CELERY_MAX_RETRIES", "3"))
+    CELERY_RETRY_BACKOFF: bool = os.getenv("CELERY_RETRY_BACKOFF", "true").lower() == "true"
+
+    # ==========================
     # Upload Settings
     # ==========================
     MAX_UPLOAD_SIZE_MB: int = int(

@@ -109,7 +109,12 @@ class EmbeddingService:
             cache_folder=model_dir,
         )
         _model_cache[cache_key] = model
-        logger.info("Embedding model loaded — dimension=%d", model.get_sentence_embedding_dimension())
+        model_dimension = getattr(
+            model,
+            "get_embedding_dimension",
+            model.get_sentence_embedding_dimension,
+        )()
+        logger.info("Embedding model loaded — dimension=%d", model_dimension)
         return model
 
     @property
@@ -122,7 +127,11 @@ class EmbeddingService:
     def dimension(self) -> int:
         """Return the vector dimension of the loaded model."""
         try:
-            return self.model.get_sentence_embedding_dimension()  # type: ignore[union-attr]
+            return getattr(
+                self.model,
+                "get_embedding_dimension",
+                self.model.get_sentence_embedding_dimension,
+            )()  # type: ignore[union-attr]
         except Exception:
             return settings.EMBEDDING_DIMENSION
 
