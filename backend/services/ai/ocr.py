@@ -297,9 +297,16 @@ class OCRService:
     # ------------------------------------------------------------------
 
     def _has_video_stream(self, media_path: Path) -> bool:
-        """Return True only if the file contains a video track."""
+        """Return True only if the file contains a video track.
+
+        Uses cv2 first; falls back to ffprobe when cv2 reports zero frames
+        (which happens for some H.264/AAC MP4s where OpenCV cannot read the
+        codec but the file clearly has a video stream).
+        """
         if media_path.suffix.lower() in _AUDIO_ONLY_SUFFIXES:
             return False
+
+        # --- Primary: OpenCV -------------------------------------------
         try:
             import cv2  # type: ignore
 
@@ -307,11 +314,51 @@ class OCRService:
             has_video = (
                 cap.isOpened()
                 and cap.get(cv2.CAP_PROP_FRAME_COUNT) > 0
+                and cap.get(cv2.CAP_PROP_FRAME_WIDTH) > 0
             )
             cap.release()
-            return has_video
+            if has_video:
+                return True
+            # cv2 opened the file but reports 0 frames — fall through to ffprobe
         except Exception:
-            return False
+            pass
+
+        # --- Fallback: ffprobe -----------------------------------------
+        # Handles MP4 files where cv2 cannot read the codec (e.g. H.264 on
+        # some macOS builds) but ffprobe can inspect the container metadata.
+        try:
+            import subprocess
+            import json as _json
+
+            ffprobe_cmd = settings.FFMPEG_PATH.replace("ffmpeg", "ffprobe") if settings.FFMPEG_PATH else "ffprobe"
+            result = subprocess.run(
+                [
+                    ffprobe_cmd,
+                    "-v", "quiet",
+                    "-print_format", "json",
+                    "-show_streams",
+                    str(media_path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if result.returncode == 0:
+                probe = _json.loads(result.stdout)
+                streams = probe.get("streams", [])
+                has_video = any(
+                    s.get("codec_type") == "video" for s in streams
+                )
+                if has_video:
+                    logger.debug(
+                        "[ocr] ffprobe confirmed video stream in '%s'",
+                        media_path.name,
+                    )
+                return has_video
+        except Exception as exc:
+            logger.debug("[ocr] ffprobe fallback failed (%s)", exc)
+
+        return False
 
     # ------------------------------------------------------------------
     # Frame sampling

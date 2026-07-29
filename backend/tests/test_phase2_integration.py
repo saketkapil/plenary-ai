@@ -55,6 +55,8 @@ os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("CELERY_BROKER_URL", "memory://")
 os.environ.setdefault("CELERY_RESULT_BACKEND", "cache+memory://")
+# Force MockAI so no real Supabase downloads or model calls are made in tests.
+os.environ["AI_PROVIDER"] = "mock"
 
 from backend.database.database import Base, get_db  # noqa: E402
 from backend.models import (  # noqa: E402  — registers all ORM models

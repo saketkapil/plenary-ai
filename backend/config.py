@@ -139,9 +139,75 @@ class Settings:
     ]
 
     # ==========================
+    # AI Provider selection
+    # ==========================
+    # AI_PROVIDER controls which AI backend the processing orchestrator uses.
+    #   "mock"  — MockAI (no model weights or API keys required; default for
+    #             local dev and CI)
+    #   "real"  — Real pipeline: Whisper transcription, speaker diarization,
+    #             OCR, semantic chunking, and Groq LLM for summary/insights.
+    #             Requires GROQ_API_KEY and Whisper model weights.
+    AI_PROVIDER: str = os.getenv("AI_PROVIDER", "real")
+
+    # ==========================
     # Groq LLM
     # ==========================
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "1024"))
+    GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
+
+    # ==========================
+    # AI / ML Model settings (real AI provider)
+    # ==========================
+    AI_DEVICE: str = os.getenv("AI_DEVICE", "auto")
+    WHISPER_BEAM_SIZE: int = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
+    OCR_ENGINE: str = os.getenv("OCR_ENGINE", "easyocr")
+    OCR_LANGUAGE: str = os.getenv("OCR_LANGUAGE", "en")
+    OCR_FRAME_INTERVAL_SECONDS: float = float(
+        os.getenv("OCR_FRAME_INTERVAL_SECONDS", "5.0")
+    )
+    AI_TEMP_FOLDER: str = os.getenv("AI_TEMP_FOLDER", ".cache/tmp")
+    FFMPEG_PATH: str = os.getenv("FFMPEG_PATH", "")
+    TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
+    
+    # Audio preprocessing settings
+    AUDIO_SAMPLE_RATE: int = int(os.getenv("AUDIO_SAMPLE_RATE", "16000"))
+    MAX_SEGMENT_LENGTH_SECONDS: int = int(os.getenv("MAX_SEGMENT_LENGTH_SECONDS", "300"))
+    SEGMENT_OVERLAP_SECONDS: int = int(os.getenv("SEGMENT_OVERLAP_SECONDS", "1"))
+
+    # ==========================
+    # Diarization
+    # ==========================
+    HF_TOKEN: str = os.getenv("HF_TOKEN", "")
+    DIARIZATION_MODEL: str = os.getenv(
+        "DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1"
+    )
+    DIARIZATION_MAX_SPEAKERS: int = int(
+        os.getenv("DIARIZATION_MAX_SPEAKERS", "8")
+    )
+
+    # ==========================
+    # Vector Search
+    # ==========================
+    VECTOR_SEARCH_TOP_K: int = int(os.getenv("VECTOR_SEARCH_TOP_K", "5"))
+    VECTOR_SEARCH_MIN_SCORE: float = float(
+        os.getenv("VECTOR_SEARCH_MIN_SCORE", "0.3")
+    )
+
+    # ==========================
+    # Upload settings
+    # ==========================
+    MAX_UPLOAD_SIZE_BYTES: int = int(
+        os.getenv("MAX_UPLOAD_SIZE_BYTES", str(500 * 1024 * 1024))
+    )
+
+    # ==========================
+    # Chunking
+    # ==========================
+    CHUNK_SIZE_WORDS: int = int(os.getenv("CHUNK_SIZE_WORDS", "120"))
+    CHUNK_OVERLAP_WORDS: int = int(os.getenv("CHUNK_OVERLAP_WORDS", "20"))
+    CHUNK_MIN_WORDS: int = int(os.getenv("CHUNK_MIN_WORDS", "15"))
 
     # ==========================
     # RAG / Context Builder
