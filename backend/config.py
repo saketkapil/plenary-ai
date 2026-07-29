@@ -181,9 +181,6 @@ class Settings:
     ]
 
     # ==========================
-<<<<<<< HEAD
-    # AI Provider selection
-    # ==========================
     # AI Provider selection
     # ==========================
     # AI_PROVIDER controls which AI backend the processing orchestrator uses.
