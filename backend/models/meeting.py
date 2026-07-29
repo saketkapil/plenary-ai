@@ -80,6 +80,25 @@ class Meeting(Base):
     # Populated when the pipeline reaches a terminal success state.
     processing_completed_at = Column(DateTime(timezone=True), nullable=True)
 
+    # -------- AI Processing Results (Phase 2.2 / Phase 3) --------
+    # These columns are written by the pipeline after transcription/diarization.
+    # They already exist in the DB (added by migration 9909b71f8e18).
+
+    # Detected spoken language, e.g. "en", "fr"
+    language = Column(String(10), nullable=True)
+
+    # Duration of the source media in seconds
+    duration = Column(Float, nullable=True)
+
+    # Raw unedited Whisper output (full text, no cleaning)
+    raw_transcript = Column(Text, nullable=True)
+
+    # Cleaned transcript after merging transcript + diarization
+    transcript = Column(Text, nullable=True)
+
+    # Speaker-labelled paragraphs serialised as JSON
+    speaker_transcript = Column(Text, nullable=True)
+
     # -------- Retry tracking (Phase 2 Module 5) --------
     # Number of times this meeting has been manually retried via POST /retry.
     # Does NOT count Celery's automatic internal retries (those are transparent).

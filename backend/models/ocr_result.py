@@ -4,12 +4,10 @@ models/ocr_result.py
 OCR extracted text from video frames.
 Each meeting can have many OCR results.
 
-engine_used / total_frames_sampled / frames_with_text are audit-metadata
-fields written by MeetingProcessingPipeline._stage_persist() on the first
-OCR row per meeting (idx == 0).  They are NULL for rows written through
-ProcessingService (which uses only the AIInterface OCRResult fields).
-
-Migration: f1e2d3c4b5a6_add_ocr_engine_metadata_columns.py
+engine_used / total_frames_sampled / frames_with_text are audit columns
+written only on the FIRST frame row per meeting so the pipeline's
+engine metadata is recorded without duplicating it on every frame.
+These columns are added by migration 94519013559a_add_phase4_schema_fixes.
 """
 
 from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, func
@@ -28,7 +26,7 @@ class OCRResult(Base):
     text = Column(Text, nullable=True)
     confidence = Column(Float, nullable=True)
 
-    # Audit-metadata written by MeetingProcessingPipeline (first row per meeting only)
+    # Audit columns (first frame per meeting only)
     engine_used = Column(String(50), nullable=True)
     total_frames_sampled = Column(Integer, nullable=True)
     frames_with_text = Column(Integer, nullable=True)

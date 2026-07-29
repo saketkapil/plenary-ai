@@ -56,12 +56,19 @@ class Settings:
         "AI_MODEL_CACHE_DIR",
         os.getenv("MODEL_CACHE_DIR", ".cache/ai_models"),
     )
+    AI_TEMP_FOLDER: str = os.getenv("AI_TEMP_FOLDER", "meeting_data/temp")
+    AI_DEVICE: str = os.getenv("AI_DEVICE", "auto")  # "auto", "cpu", or "cuda"
+
+    # Whisper ASR
     WHISPER_MODEL: str = os.getenv(
         "WHISPER_MODEL",
         os.getenv("AI_WHISPER_MODEL", "base"),
     )
     WHISPER_COMPUTE_TYPE: str = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
     WHISPER_NUM_WORKERS: int = int(os.getenv("WHISPER_NUM_WORKERS", "1"))
+    WHISPER_BEAM_SIZE: int = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
+
+    # Embeddings
     EMBEDDING_MODEL: str = os.getenv(
         "EMBEDDING_MODEL",
         os.getenv(
@@ -71,6 +78,40 @@ class Settings:
     )
     EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
     EMBEDDING_DIMENSION: int = int(os.getenv("EMBEDDING_DIMENSION", "384"))
+
+    # Audio preprocessing
+    AUDIO_SAMPLE_RATE: int = int(os.getenv("AUDIO_SAMPLE_RATE", "16000"))
+    MAX_SEGMENT_LENGTH_SECONDS: int = int(
+        os.getenv("MAX_SEGMENT_LENGTH_SECONDS", "600")  # 10 minutes
+    )
+    SEGMENT_OVERLAP_SECONDS: int = int(os.getenv("SEGMENT_OVERLAP_SECONDS", "10"))
+    FFMPEG_PATH: str = os.getenv("FFMPEG_PATH", "")  # empty = use system PATH
+
+    # Speaker diarization
+    DIARIZATION_MODEL: str = os.getenv(
+        "DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1"
+    )
+    DIARIZATION_MAX_SPEAKERS: int = int(os.getenv("DIARIZATION_MAX_SPEAKERS", "10"))
+    HF_TOKEN: str = os.getenv("HF_TOKEN", "")  # Hugging Face token for pyannote
+
+    # OCR
+    OCR_ENGINE: str = os.getenv("OCR_ENGINE", "easyocr")  # "easyocr" or "paddle"
+    OCR_LANGUAGE: str = os.getenv("OCR_LANGUAGE", "en")
+    OCR_FRAME_INTERVAL_SECONDS: float = float(
+        os.getenv("OCR_FRAME_INTERVAL_SECONDS", "5.0")
+    )
+    TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
+
+    # Groq LLM (legacy fields used by older AI services)
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
+    GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "4096"))
+
+    # Vector search
+    VECTOR_SEARCH_TOP_K: int = int(os.getenv("VECTOR_SEARCH_TOP_K", "10"))
+    VECTOR_SEARCH_MIN_SCORE: float = float(
+        os.getenv("VECTOR_SEARCH_MIN_SCORE", "0.5")
+    )
 
     # ==========================
     # Redis / Celery
@@ -108,6 +149,7 @@ class Settings:
     MAX_UPLOAD_SIZE_MB: int = int(
         os.getenv("MAX_UPLOAD_SIZE_MB", "500")
     )
+    MAX_UPLOAD_SIZE_BYTES: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "500")) * 1024 * 1024
 
     # Allowed MIME types for uploads
     # Supports: mp3, wav, mp4, m4a, pdf
@@ -139,6 +181,9 @@ class Settings:
     ]
 
     # ==========================
+<<<<<<< HEAD
+    # AI Provider selection
+    # ==========================
     # AI Provider selection
     # ==========================
     # AI_PROVIDER controls which AI backend the processing orchestrator uses.
@@ -150,57 +195,35 @@ class Settings:
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "real")
 
     # ==========================
-    # Groq LLM
+    # Phase 4 — Multi-Agent System
+    # ==========================
+
+    # Default LLM model for all agents
+    AGENT_LLM_MODEL: str = os.getenv(
+        "AGENT_LLM_MODEL", "llama-3.3-70b-versatile"
+    )
+
+    # Fast model for Supervisor classification
+    AGENT_SUPERVISOR_MODEL: str = os.getenv(
+        "AGENT_SUPERVISOR_MODEL", "llama-3.3-70b-versatile"
+    )
+
+    # Max retries per agent on JSON parse failure
+    AGENT_MAX_RETRIES: int = int(os.getenv("AGENT_MAX_RETRIES", "2"))
+
+    # Max conversation turns kept in QA memory per session
+    AGENT_MAX_CONV_TURNS: int = int(os.getenv("AGENT_MAX_CONV_TURNS", "20"))
+
+    # Whether to use cached agent outputs (skip re-running completed agents)
+    AGENT_USE_CACHE: bool = os.getenv("AGENT_USE_CACHE", "true").lower() == "true"
+
+    # ==========================
+    # Groq LLM (used in Phase 3 + 4)
     # ==========================
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "1024"))
     GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
-
-    # ==========================
-    # AI / ML Model settings (real AI provider)
-    # ==========================
-    AI_DEVICE: str = os.getenv("AI_DEVICE", "auto")
-    WHISPER_BEAM_SIZE: int = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
-    OCR_ENGINE: str = os.getenv("OCR_ENGINE", "easyocr")
-    OCR_LANGUAGE: str = os.getenv("OCR_LANGUAGE", "en")
-    OCR_FRAME_INTERVAL_SECONDS: float = float(
-        os.getenv("OCR_FRAME_INTERVAL_SECONDS", "5.0")
-    )
-    AI_TEMP_FOLDER: str = os.getenv("AI_TEMP_FOLDER", ".cache/tmp")
-    FFMPEG_PATH: str = os.getenv("FFMPEG_PATH", "")
-    TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
-    
-    # Audio preprocessing settings
-    AUDIO_SAMPLE_RATE: int = int(os.getenv("AUDIO_SAMPLE_RATE", "16000"))
-    MAX_SEGMENT_LENGTH_SECONDS: int = int(os.getenv("MAX_SEGMENT_LENGTH_SECONDS", "300"))
-    SEGMENT_OVERLAP_SECONDS: int = int(os.getenv("SEGMENT_OVERLAP_SECONDS", "1"))
-
-    # ==========================
-    # Diarization
-    # ==========================
-    HF_TOKEN: str = os.getenv("HF_TOKEN", "")
-    DIARIZATION_MODEL: str = os.getenv(
-        "DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1"
-    )
-    DIARIZATION_MAX_SPEAKERS: int = int(
-        os.getenv("DIARIZATION_MAX_SPEAKERS", "8")
-    )
-
-    # ==========================
-    # Vector Search
-    # ==========================
-    VECTOR_SEARCH_TOP_K: int = int(os.getenv("VECTOR_SEARCH_TOP_K", "5"))
-    VECTOR_SEARCH_MIN_SCORE: float = float(
-        os.getenv("VECTOR_SEARCH_MIN_SCORE", "0.3")
-    )
-
-    # ==========================
-    # Upload settings
-    # ==========================
-    MAX_UPLOAD_SIZE_BYTES: int = int(
-        os.getenv("MAX_UPLOAD_SIZE_BYTES", str(500 * 1024 * 1024))
-    )
 
     # ==========================
     # Chunking

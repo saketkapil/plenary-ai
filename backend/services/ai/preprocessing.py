@@ -207,7 +207,7 @@ class AudioPreprocessor:
         - Frames > 0
         - Waveform has valid shape
         - No NaN or Inf values in samples
-        - RMS energy is reasonable
+        - RMS energy is reasonable (not completely silent)
         
         Raises AudioPreprocessingError if any check fails.
         """
@@ -270,6 +270,15 @@ class AudioPreprocessor:
             rms = np.sqrt(np.mean(waveform ** 2)) if waveform.size > 0 else 0.0
             min_val = float(np.min(waveform)) if waveform.size > 0 else 0.0
             max_val = float(np.max(waveform)) if waveform.size > 0 else 0.0
+
+            # Check for completely silent audio (RMS < 1e-6 threshold)
+            # This catches silent video files and extraction failures
+            if rms < 1e-6 and stage in ("after_extraction", "after_normalization"):
+                raise AudioPreprocessingError(
+                    f"[{stage}] Audio is completely silent (RMS={rms:.2e}). "
+                    f"The uploaded video likely has no audio track or the audio is muted. "
+                    f"Please upload a video with audible speech content."
+                )
 
             logger.info(
                 "[%s] ✓ WAV valid:\n"

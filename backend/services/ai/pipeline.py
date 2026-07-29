@@ -278,20 +278,47 @@ class MeetingProcessingPipeline:
             try:
                 audio_path = Path(preprocessing.processed_path)
                 segments   = preprocessing.segments or None
-                return self._transcription.transcribe(
+                
+                logger.info(
+                    "[transcribe_stage] Audio path: %s, segments: %s, audio exists: %s",
+                    audio_path,
+                    len(segments) if segments else "None",
+                    audio_path.exists(),
+                )
+                
+                result = self._transcription.transcribe(
                     audio_path=audio_path,
                     segments=segments,
                 )
+                
+                logger.info(
+                    "[transcribe_stage] Result: %d segments, language=%s, duration=%.1fs, raw_text_len=%d",
+                    len(result.segments),
+                    result.language,
+                    result.duration_seconds,
+                    len(result.raw_text or ""),
+                )
+                
+                return result
             except Exception as exc:
+                logger.error("[transcribe_stage] Error: %s", exc, exc_info=True)
                 raise PipelineError(f"Transcription failed: {exc}") from exc
 
     def _stage_diarize(self, audio_path: str) -> DiarizationResult:
         with timed_stage("diarization"):
             try:
-                return self._diarization.diarize(Path(audio_path))
+                logger.info("[diarization_stage] Starting diarization on %s", audio_path)
+                result = self._diarization.diarize(Path(audio_path))
+                logger.info(
+                    "[diarization_stage] Complete: %d speakers, %d segments",
+                    result.num_speakers,
+                    len(result.segments),
+                )
+                return result
             except Exception as exc:
                 logger.warning(
-                    "[diarization] Failed (%s) — single-speaker fallback", exc
+                    "[diarization_stage] Failed (%s) — single-speaker fallback. Error: %s",
+                    type(exc).__name__, exc, exc_info=True
                 )
                 return DiarizationResult(segments=[], num_speakers=1)
 
@@ -339,19 +366,18 @@ class MeetingProcessingPipeline:
         db.commit()
         db.refresh(meeting)
         
-        # Persist OCR frames with service metadata
+        # Persist OCR frames — write audit metadata on the first frame only
         meeting.ocr_results.clear()
         for idx, frame in enumerate(ocr.frames):
             meeting.ocr_results.append(
                 OCRResultModel(
-                    meeting_id=meeting.id,
-                    frame_timestamp=frame.timestamp_seconds,
-                    text=frame.text,
-                    confidence=frame.confidence,
-                    # Store engine metadata on the FIRST frame (for audit trail)
-                    engine_used=ocr.engine_used if idx == 0 else None,
-                    total_frames_sampled=ocr.total_frames_sampled if idx == 0 else None,
-                    frames_with_text=ocr.frames_with_text if idx == 0 else None,
+                    meeting_id           = meeting.id,
+                    frame_timestamp      = frame.timestamp_seconds,
+                    text                 = frame.text,
+                    confidence           = frame.confidence,
+                    engine_used          = ocr.engine_used          if idx == 0 else None,
+                    total_frames_sampled = ocr.total_frames_sampled if idx == 0 else None,
+                    frames_with_text     = ocr.frames_with_text     if idx == 0 else None,
                 )
             )
         

@@ -12,6 +12,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, status, Query
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 
 from backend.database.database import get_db
 from backend.models.meeting import Meeting, MeetingStatus
@@ -31,9 +32,38 @@ from backend.services.meeting_service import upload_meeting_file
 from backend.services import storage_service
 from backend.services.ai import run_pipeline_background
 from backend.config import settings
+from backend.services.agents.orchestrator import run_meeting_intelligence
+from backend.services.agents.schemas import AgentCapability, MeetingIntelligenceResult
 
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
 logger = logging.getLogger(__name__)
+
+
+# ============================================================================
+# Request/Response schemas for intelligence endpoint
+# ============================================================================
+
+class IntelligenceRequest(BaseModel):
+    """Request to trigger meeting intelligence analysis."""
+    capabilities: List[AgentCapability] = Field(
+        default=[
+            AgentCapability.SUMMARIZER,
+            AgentCapability.ACTION_ITEM,
+            AgentCapability.DECISION,
+            AgentCapability.RISK,
+        ],
+        description="List of AI capabilities to run on the meeting"
+    )
+
+
+class IntelligenceResponse(BaseModel):
+    """Response from meeting intelligence analysis."""
+    meeting_id: int
+    user_id: int
+    result: MeetingIntelligenceResult
+    
+    class Config:
+        from_attributes = True
 
 
 def _get_owned_meeting_or_404(meeting_id: int, db: Session, current_user: User) -> Meeting:
@@ -413,3 +443,100 @@ def delete_meeting(
     
     logger.info(f"User {current_user.id} deleted meeting {meeting_id}")
     return None
+
+
+@router.post(
+    "/{meeting_id}/intelligence",
+    response_model=IntelligenceResponse,
+    status_code=status.HTTP_200_OK,
+)
+def trigger_meeting_intelligence(
+    meeting_id: int,
+    request: IntelligenceRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Trigger AI meeting intelligence analysis.
+
+    Runs the LangGraph multi-agent system on the meeting transcript to extract:
+    - Meeting summary (if SUMMARIZER capability enabled)
+    - Action items (if ACTION_ITEM capability enabled)
+    - Decisions (if DECISION capability enabled)
+    - Risk factors (if RISK capability enabled)
+    - Custom Q&A (via separate QA endpoint)
+    - Follow-up items (if FOLLOW_UP capability enabled)
+
+    The meeting must have completed processing (status: COMPLETED, SUMMARY_READY,
+    or EMBEDDING_COMPLETE) before running intelligence.
+
+    Args:
+        meeting_id: The meeting to analyze
+        request: IntelligenceRequest with capabilities to run
+        db: Database session
+        current_user: Currently authenticated user
+
+    Returns:
+        IntelligenceResponse with the full meeting intelligence result
+
+    Raises:
+        404: If meeting not found
+        403: If user doesn't own the meeting
+        409: If meeting processing is not yet complete
+    """
+    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+
+    # Check if meeting processing is complete
+    if meeting.status not in (
+        MeetingStatus.COMPLETED.value,
+        MeetingStatus.SUMMARY_READY.value,
+        MeetingStatus.EMBEDDING_COMPLETE.value,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Meeting processing is not complete yet. "
+                f"Current status: {meeting.status}. "
+                "Poll GET /meetings/{id} for progress updates."
+            ),
+        )
+
+    # Verify the meeting has a usable transcript (cleaned or raw fallback)
+    if not getattr(meeting, "transcript", None) and not getattr(meeting, "raw_transcript", None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Meeting has no transcript yet. "
+                "Run the audio pipeline first (POST /meetings/{id}/reprocess)."
+            ),
+        )
+
+    try:
+        # Run the meeting intelligence orchestrator
+        result = run_meeting_intelligence(
+            meeting_id=meeting_id,
+            requested_caps=request.capabilities,
+            db=db,
+            user_id=current_user.id,
+        )
+
+        logger.info(
+            f"User {current_user.id} triggered intelligence for meeting {meeting_id} "
+            f"with capabilities: {request.capabilities}"
+        )
+
+        return IntelligenceResponse(
+            meeting_id=meeting_id,
+            user_id=current_user.id,
+            result=result,
+        )
+
+    except Exception as exc:
+        logger.error(
+            f"Error running meeting intelligence for meeting {meeting_id}: {exc}",
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Meeting intelligence failed: {str(exc)}",
+        )
