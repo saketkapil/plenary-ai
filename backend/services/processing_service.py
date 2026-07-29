@@ -39,11 +39,53 @@ from backend.models.action_item import ActionItem
 from backend.models.key_decision import KeyDecision
 from backend.models.meeting_question import MeetingQuestion
 from backend.models.processing_log import ProcessingLog, LogLevel
+from backend.config import settings
 from backend.services.ai import AIInterface
 from backend.services.ai.mock import MockAI
 
 # Set up logging
 logger = logging.getLogger(__name__)
+
+
+def _build_default_ai_client() -> AIInterface:
+    """
+    Return the AI client configured by the AI_PROVIDER setting.
+
+    AI_PROVIDER=mock  (default) — MockAI: no model weights or API keys needed.
+                                  Used for local development and CI.
+    AI_PROVIDER=real            — RealAI: Whisper + diarization + OCR + Groq.
+                                  Requires GROQ_API_KEY and Whisper weights.
+
+    Import of RealAI is deferred so the heavy AI deps (torch, faster-whisper,
+    sentence-transformers, etc.) are never imported when AI_PROVIDER=mock.
+    """
+    provider = (settings.AI_PROVIDER or "mock").lower().strip()
+
+    if provider == "real":
+        try:
+            from backend.services.ai.real_adapter import RealAI
+            logger.info(
+                "AI_PROVIDER=real — using RealAI (Whisper + diarization + OCR + Groq)"
+            )
+            return RealAI()
+        except Exception as exc:
+            # Surface the import error clearly rather than silently falling back,
+            # so a misconfigured environment fails loudly instead of running mock
+            # in production without the operator noticing.
+            raise RuntimeError(
+                f"AI_PROVIDER=real but RealAI could not be initialised: {exc}. "
+                "Check that all AI dependencies are installed and GROQ_API_KEY is set."
+            ) from exc
+
+    if provider != "mock":
+        logger.warning(
+            "Unknown AI_PROVIDER value '%s' — falling back to MockAI. "
+            "Valid values: 'mock', 'real'.",
+            provider,
+        )
+
+    logger.info("AI_PROVIDER=mock — using MockAI (no real AI calls)")
+    return MockAI()
 
 
 # ============================================================================
@@ -121,11 +163,13 @@ class ProcessingService:
             db: Optional database session. If not provided, a new session
                 will be created via get_db().
             ai_client: Optional AI client implementation. If not provided,
-                a MockAI instance will be used.
+                the client is selected based on the AI_PROVIDER setting:
+                  AI_PROVIDER=mock (default) → MockAI (no model weights needed)
+                  AI_PROVIDER=real           → RealAI (Whisper + OCR + Groq)
         """
         self._db = db
         self._db_session_created = False
-        self._ai_client = ai_client or MockAI()
+        self._ai_client = ai_client if ai_client is not None else _build_default_ai_client()
 
     @property
     def db(self) -> Session:
@@ -285,10 +329,17 @@ class ProcessingService:
                 f"Meeting {meeting_id} has already been processed"
             )
         
+        # FAILED meetings are allowed to be reprocessed — reset state so
+        # the pipeline can start clean from the beginning.
         if meeting.status == MeetingStatus.FAILED.value:
-            raise InvalidMeetingStateException(
-                f"Meeting {meeting_id} is in FAILED state and cannot be processed"
+            logger.info(
+                f"Meeting {meeting_id} was in FAILED state — resetting for reprocessing"
             )
+            meeting.status = MeetingStatus.UPLOADED.value
+            meeting.error_message = None
+            meeting.progress = 0
+            self.db.add(meeting)
+            self.db.flush()
         
         # TODO: enforce ownership once auth is available
         # Check if meeting belongs to authenticated user
