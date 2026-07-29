@@ -61,3 +61,31 @@ __pycache__/
 .idea/
 
 .cache
+
+# Coverage
+.coverage
+htmlcov/
+.coverage.*
+
+# Logs
+*.log
+backend_processing.log
+
+# PowerShell helper scripts
+*.ps1
+
+# One-off debug/check/test scripts
+check_*.py
+debug_*.py
+verify_*.py
+process_meeting_*.py
+test_meeting*_again.py
+test_reprocess.py
+test_intelligence_api.py
+test_intelligence_endpoint.py
+test_intelligence_meeting*.py
+fix_alembic_head.py
+
+# Temporary local utilities
+seed_database.py
+
