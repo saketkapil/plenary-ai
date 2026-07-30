@@ -20,18 +20,7 @@ Module 3 — AI result reads (all require meeting ownership; all return
     GET  /meetings/{id}/chunks
 
 All routes require a valid JWT (via get_current_user dependency).
-
-Design notes
-------------
-- Ownership is checked with the shared _get_owned_meeting_or_404 helper
-  (same pattern as routes/meeting.py) — 404 if missing, 403 if not owned.
-- Module 3 endpoints return 200 + empty collections for meetings that exist
-  but have no rows yet — NOT 404 — so frontends can poll safely.
-- The retry endpoint uses a SELECT … FOR UPDATE to prevent double-enqueue
-  when /retry is called twice in rapid succession.
-- Processing status transitions:
-    UPLOADED / FAILED → POST /process → QUEUED → task runs → SUMMARY_READY
-    FAILED only       → POST /retry   → QUEUED → task runs → SUMMARY_READY
+All route handlers are async to avoid blocking the Uvicorn event loop.
 """
 
 from __future__ import annotations
@@ -41,7 +30,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.dependencies import get_current_user
 from backend.database.database import get_db
@@ -78,23 +67,21 @@ logger = logging.getLogger(__name__)
 # Shared helpers
 # ---------------------------------------------------------------------------
 
-# Statuses from which fresh processing can be triggered.
 _PROCESSABLE_STATUSES = {
     MeetingStatus.UPLOADED.value,
     MeetingStatus.FAILED.value,
     MeetingStatus.PENDING.value,
 }
 
-# Maximum manual retries (a ceiling enforced at the API layer, separate from
-# Celery's internal autoretry limit).
 _MAX_MANUAL_RETRIES = 5
 
 
-def _get_owned_meeting_or_404(
-    meeting_id: int, db: Session, current_user: User
+async def _get_owned_meeting_or_404(
+    meeting_id: int, db: AsyncSession, current_user: User
 ) -> Meeting:
     """Return meeting if found and owned by current_user, else raise 404/403."""
-    meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
+    result = await db.execute(select(Meeting).where(Meeting.id == meeting_id))
+    meeting = result.scalars().first()
     if not meeting:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -118,12 +105,13 @@ def _require_file(meeting: Meeting) -> None:
 
 
 def _add_log(
-    db: Session,
+    db: AsyncSession,
     meeting_id: int,
     stage: str,
     message: str,
     level: LogLevel = LogLevel.INFO,
 ) -> None:
+    """Add a processing log entry (queued — caller must await db.commit)."""
     db.add(
         ProcessingLog(
             meeting_id=meeting_id,
@@ -143,27 +131,13 @@ def _add_log(
     response_model=ProcessEnqueueResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Enqueue meeting processing",
-    description=(
-        "Validate that the meeting exists, is owned by the caller, and is in a "
-        "startable state (UPLOADED or FAILED), then enqueue it as a Celery background "
-        "task. Returns 202 immediately — processing happens asynchronously.\n\n"
-        "Poll **GET /meetings/{id}/status** for progress updates or connect to "
-        "**WS /ws/meetings/{id}** for real-time events."
-    ),
-    responses={
-        202: {"description": "Processing enqueued successfully"},
-        400: {"description": "Meeting has no uploaded file, or is already processing / completed"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def enqueue_processing(
+async def enqueue_processing(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProcessEnqueueResponse:
-    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
     _require_file(meeting)
 
     current_status = meeting.status
@@ -190,14 +164,12 @@ def enqueue_processing(
             detail="Meeting is already queued for processing.",
         )
 
-    # Transition to QUEUED before enqueuing so the status is consistent
-    # even if the worker picks it up before this HTTP response is sent.
     meeting.status = MeetingStatus.QUEUED.value
     meeting.progress = 0
     meeting.error_message = None
     _add_log(db, meeting_id, "api_enqueue", "Processing enqueued via POST /process")
-    db.commit()
-    db.refresh(meeting)
+    await db.commit()
+    await db.refresh(meeting)
 
     task = process_meeting.delay(meeting_id)
 
@@ -218,24 +190,13 @@ def enqueue_processing(
     response_model=MeetingStatusResponse,
     status_code=status.HTTP_200_OK,
     summary="Get processing status",
-    description=(
-        "Return the current processing lifecycle status and progress percentage "
-        "for a meeting. Suitable for polling.\n\n"
-        "For real-time updates use **WS /ws/meetings/{id}** instead."
-    ),
-    responses={
-        200: {"description": "Current processing status"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_processing_status(
+async def get_processing_status(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> MeetingStatusResponse:
-    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
+    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
     return MeetingStatusResponse(
         meeting_id=meeting.id,
         status=MeetingStatus(meeting.status),
@@ -253,38 +214,19 @@ def get_processing_status(
     response_model=RetryResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Retry a failed meeting",
-    description=(
-        "Re-enqueue processing for a meeting that is in **FAILED** state. "
-        "Increments `retry_count`, clears `error_message`, resets progress to 0, "
-        "and enqueues a new Celery task.\n\n"
-        "Only meetings with `status == FAILED` are retriable. Calling this on "
-        "any other status returns **400**.\n\n"
-        f"A hard ceiling of **{_MAX_MANUAL_RETRIES}** manual retries is enforced "
-        "to prevent meetings from being re-queued indefinitely."
-    ),
-    responses={
-        202: {"description": "Retry enqueued successfully"},
-        400: {"description": "Meeting is not in FAILED state, or max retries exceeded"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def retry_processing(
+async def retry_processing(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> RetryResponse:
     # Use SELECT FOR UPDATE to prevent duplicate enqueues from concurrent retries.
-    meeting = (
-        db.execute(
-            select(Meeting)
-            .where(Meeting.id == meeting_id)
-            .with_for_update()
-        )
-        .scalars()
-        .first()
+    result = await db.execute(
+        select(Meeting)
+        .where(Meeting.id == meeting_id)
+        .with_for_update()
     )
+    meeting = result.scalars().first()
     if not meeting:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -317,7 +259,6 @@ def retry_processing(
             ),
         )
 
-    # Reset processing fields and increment retry counter atomically.
     new_retry_count = current_retries + 1
     meeting.status = MeetingStatus.QUEUED.value
     meeting.progress = 0
@@ -328,8 +269,8 @@ def retry_processing(
         db, meeting_id, "api_retry",
         f"Manual retry #{new_retry_count} enqueued via POST /retry",
     )
-    db.commit()
-    db.refresh(meeting)
+    await db.commit()
+    await db.refresh(meeting)
 
     task = process_meeting.delay(meeting_id)
 
@@ -351,30 +292,19 @@ def retry_processing(
     response_model=ProcessingLogsResponse,
     status_code=status.HTTP_200_OK,
     summary="Get processing logs",
-    description=(
-        "Return all ProcessingLog entries for a meeting ordered by creation "
-        "timestamp ascending. Each entry includes the processing stage, a "
-        "human-readable message, and a log level (info / warning / error)."
-    ),
-    responses={
-        200: {"description": "List of processing log entries (may be empty)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_processing_logs(
+async def get_processing_logs(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProcessingLogsResponse:
-    meeting = _get_owned_meeting_or_404(meeting_id, db, current_user)
-    logs = (
-        db.query(ProcessingLog)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(ProcessingLog)
         .filter(ProcessingLog.meeting_id == meeting_id)
         .order_by(ProcessingLog.created_at.asc())
-        .all()
     )
+    logs = result.scalars().all()
     return ProcessingLogsResponse(
         meeting_id=meeting_id,
         logs=logs,
@@ -385,40 +315,25 @@ def get_processing_logs(
 # ---------------------------------------------------------------------------
 # Module 3 — AI result read endpoints
 # ---------------------------------------------------------------------------
-# All endpoints follow the same pattern:
-#   1. Verify ownership (404/403 on failure).
-#   2. Query the relevant table.
-#   3. Return 200 + empty list if no rows exist yet — NOT 404.
 
 @router.get(
     "/{meeting_id}/transcript",
     response_model=TranscriptListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get transcript segments",
-    description=(
-        "Return all transcript segments for a meeting, ordered by start time. "
-        "Returns **200 + empty list** if the meeting exists but has not been "
-        "transcribed yet — not 404."
-    ),
-    responses={
-        200: {"description": "Transcript segments (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_transcript(
+async def get_transcript(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> TranscriptListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(Transcript)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(Transcript)
         .filter(Transcript.meeting_id == meeting_id)
         .order_by(Transcript.start_time.asc().nullsfirst())
-        .all()
     )
+    rows = result.scalars().all()
     return TranscriptListResponse(meeting_id=meeting_id, segments=rows, total=len(rows))
 
 
@@ -427,30 +342,19 @@ def get_transcript(
     response_model=OCRListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get OCR results",
-    description=(
-        "Return all OCR-extracted text regions for a meeting, ordered by frame "
-        "timestamp. Returns **200 + empty list** if the meeting exists but OCR "
-        "has not run yet."
-    ),
-    responses={
-        200: {"description": "OCR text regions (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_ocr(
+async def get_ocr(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> OCRListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(OCRResult)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(OCRResult)
         .filter(OCRResult.meeting_id == meeting_id)
         .order_by(OCRResult.frame_timestamp.asc().nullsfirst())
-        .all()
     )
+    rows = result.scalars().all()
     return OCRListResponse(meeting_id=meeting_id, regions=rows, total=len(rows))
 
 
@@ -459,31 +363,19 @@ def get_ocr(
     response_model=SummaryListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get meeting summary",
-    description=(
-        "Return all summary records for a meeting. Most meetings will have a "
-        "single summary; some pipelines may generate multiple variants. "
-        "Returns **200 + empty list** if the meeting exists but no summary has "
-        "been generated yet."
-    ),
-    responses={
-        200: {"description": "Summary records (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_summary(
+async def get_summary(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SummaryListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(Summary)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(Summary)
         .filter(Summary.meeting_id == meeting_id)
         .order_by(Summary.generated_at.asc())
-        .all()
     )
+    rows = result.scalars().all()
     return SummaryListResponse(meeting_id=meeting_id, summaries=rows, total=len(rows))
 
 
@@ -492,30 +384,19 @@ def get_summary(
     response_model=ActionItemsListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get action items",
-    description=(
-        "Return all action items extracted from the meeting. "
-        "Returns **200 + empty list** if the meeting exists but no action items "
-        "have been extracted yet."
-    ),
-    responses={
-        200: {"description": "Action items (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_action_items(
+async def get_action_items(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ActionItemsListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(ActionItem)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(ActionItem)
         .filter(ActionItem.meeting_id == meeting_id)
         .order_by(ActionItem.created_at.asc())
-        .all()
     )
+    rows = result.scalars().all()
     return ActionItemsListResponse(
         meeting_id=meeting_id, action_items=rows, total=len(rows)
     )
@@ -526,30 +407,19 @@ def get_action_items(
     response_model=KeyDecisionsListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get key decisions",
-    description=(
-        "Return all key decisions extracted from the meeting. "
-        "Returns **200 + empty list** if the meeting exists but no decisions "
-        "have been extracted yet."
-    ),
-    responses={
-        200: {"description": "Key decisions (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_key_decisions(
+async def get_key_decisions(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> KeyDecisionsListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(KeyDecision)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(KeyDecision)
         .filter(KeyDecision.meeting_id == meeting_id)
         .order_by(KeyDecision.created_at.asc())
-        .all()
     )
+    rows = result.scalars().all()
     return KeyDecisionsListResponse(
         meeting_id=meeting_id, key_decisions=rows, total=len(rows)
     )
@@ -560,30 +430,19 @@ def get_key_decisions(
     response_model=QuestionsListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get Q&A pairs",
-    description=(
-        "Return all question-and-answer pairs generated from the meeting. "
-        "Returns **200 + empty list** if the meeting exists but no Q&A pairs "
-        "have been generated yet."
-    ),
-    responses={
-        200: {"description": "Q&A pairs (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_questions(
+async def get_questions(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> QuestionsListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(MeetingQuestion)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(MeetingQuestion)
         .filter(MeetingQuestion.meeting_id == meeting_id)
         .order_by(MeetingQuestion.created_at.asc())
-        .all()
     )
+    rows = result.scalars().all()
     return QuestionsListResponse(
         meeting_id=meeting_id, questions=rows, total=len(rows)
     )
@@ -594,30 +453,17 @@ def get_questions(
     response_model=ChunksListResponse,
     status_code=status.HTTP_200_OK,
     summary="Get semantic chunks",
-    description=(
-        "Return all semantic text chunks produced by the chunking stage. "
-        "Each chunk has an embedding status indicating whether a vector "
-        "embedding has been generated. "
-        "Returns **200 + empty list** if the meeting exists but chunking has "
-        "not run yet."
-    ),
-    responses={
-        200: {"description": "Semantic chunks (may be empty if not yet processed)"},
-        401: {"description": "Missing or invalid JWT"},
-        403: {"description": "Meeting owned by a different user"},
-        404: {"description": "Meeting not found"},
-    },
 )
-def get_chunks(
+async def get_chunks(
     meeting_id: int,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ChunksListResponse:
-    _get_owned_meeting_or_404(meeting_id, db, current_user)
-    rows = (
-        db.query(MeetingChunk)
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db.execute(
+        select(MeetingChunk)
         .filter(MeetingChunk.meeting_id == meeting_id)
         .order_by(MeetingChunk.chunk_index.asc())
-        .all()
     )
+    rows = result.scalars().all()
     return ChunksListResponse(meeting_id=meeting_id, chunks=rows, total=len(rows))

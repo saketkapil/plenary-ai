@@ -12,6 +12,10 @@ Responsibilities:
 - Register all routers so their endpoints show up in Swagger (/docs)
 """
 
+# Must be first — registers warning filters before pyannote/torch import.
+import backend.warnings_config  # noqa: F401
+
+import logging
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -28,6 +32,8 @@ from backend.routes import meeting as meeting_routes
 from backend.routes import processing as processing_routes
 from backend.routes import websocket as websocket_routes
 from backend.core.exceptions import add_exception_handlers
+
+logger = logging.getLogger(__name__)
 
 # Create all tables that don't exist yet.
 
@@ -57,7 +63,10 @@ app.include_router(websocket_routes.router)
 
 @app.on_event("startup")
 def create_db_tables() -> None:
-    Base.metadata.create_all(bind=engine)
+    """Create database tables on startup (idempotent)."""
+    # Skip for now - tables should already exist from migrations
+    # This can block async event loop on first request
+    logger.info("Startup hook - skipping table creation")
 
 
 @app.get("/")

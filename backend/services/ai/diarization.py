@@ -19,12 +19,40 @@ Public API:
 
 from __future__ import annotations
 
+import importlib.util
 import logging
+import sys
+import types
 import warnings
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import numpy as np
+
+import backend.warnings_config  # noqa: F401 — suppress pyannote/torch warnings
+
+logger = logging.getLogger(__name__)
+
+# Pre-stub torchcodec BEFORE pyannote loads it. This prevents the most
+# aggressive DLL-load errors, but pyannote still emits one UserWarning
+# when it detects the stubs. We suppress that at the logger level.
+_TORCHCODEC_STUBS = [
+    "torchcodec",
+    "torchcodec._internally_replaced_utils",
+    "torchcodec.decoders",
+    "torchcodec.decoders._video_decoder",
+]
+for _mod in _TORCHCODEC_STUBS:
+    stub = types.ModuleType(_mod)
+    stub.__spec__ = importlib.util.spec_from_loader(_mod, loader=None)  # type: ignore[attr-defined]
+    stub.__package__ = _mod.rsplit(".", 1)[0] if "." in _mod else _mod  # type: ignore[attr-defined]
+    sys.modules[_mod] = stub
+
+# Suppress the pyannote.audio startup warning about torchcodec at the logger
+# level — it fires from pyannote/audio/core/io.py when our torchcodec stub
+# doesn't have the expected classes.  The warning is benign; we bypass
+# torchcodec entirely using soundfile + waveform dict pre-loading.
+logging.getLogger("pyannote.audio.core.io").setLevel(logging.ERROR)
 
 from backend.config import settings
 from backend.services.ai.models import (
@@ -36,15 +64,6 @@ from backend.services.ai.models import (
 from backend.services.ai.utils import resolve_device, timed_stage
 
 logger = logging.getLogger(__name__)
-
-# Suppress torchcodec warnings — we bypass torchcodec entirely by
-# pre-loading audio via soundfile into a waveform dict (pyannote 4.x
-# explicit documented offline input format)
-warnings.filterwarnings(
-    "ignore",
-    message="torchcodec is not installed correctly",
-    category=UserWarning,
-)
 
 # Module-level pipeline cache — loaded once per process
 _pipeline_cache: Optional[object] = None

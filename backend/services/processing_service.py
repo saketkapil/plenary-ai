@@ -30,7 +30,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from backend.database.database import get_db
+from backend.database.database import get_db_sync
 from backend.models.meeting import Meeting, MeetingStatus
 from backend.models.transcript import Transcript
 from backend.models.ocr_result import OCRResult
@@ -175,7 +175,7 @@ class ProcessingService:
     def db(self) -> Session:
         """Get or create database session."""
         if self._db is None:
-            self._db = next(get_db())
+            self._db = next(get_db_sync())
             self._db_session_created = True
         return self._db
 

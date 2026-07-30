@@ -590,6 +590,13 @@ class MeetingProcessingPipeline:
         if started:
             meeting.processing_started_at = datetime.now(timezone.utc)
         db.commit()
+        
+        # Publish status update to Redis pub/sub so WebSocket clients get real-time updates
+        self._publish_progress_event(
+            meeting_id=meeting.id,
+            event=meeting.status,
+            progress=meeting.progress,
+        )
 
     def _mark_failed(
         self, meeting_id: int, db: Session, reason: str
@@ -601,9 +608,54 @@ class MeetingProcessingPipeline:
                 meeting.error_message = reason[:2000]
                 meeting.processing_completed_at = datetime.now(timezone.utc)
                 db.commit()
+                # Publish failure event to Redis
+                self._publish_progress_event(
+                    meeting_id=meeting_id,
+                    event=MeetingStatus.FAILED.value,
+                    progress=meeting.progress,
+                    error=reason[:500],
+                )
         except Exception as db_exc:
             logger.error(
                 "Could not mark meeting %d as FAILED: %s", meeting_id, db_exc
+            )
+
+    def _publish_progress_event(
+        self,
+        meeting_id: int,
+        event: str,
+        progress: int,
+        error: Optional[str] = None,
+    ) -> None:
+        """
+        Publish a progress event to Redis pub/sub for real-time WebSocket updates.
+        
+        Failures to publish are logged but don't block the pipeline — the frontend
+        can still poll GET /meetings/{id} for status updates.
+        """
+        try:
+            import json
+            import redis  # type: ignore
+            
+            client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+            channel = f"meeting_progress:{meeting_id}"
+            payload = json.dumps({
+                "event": event,
+                "progress": progress,
+                "meeting_id": meeting_id,
+                "error": error,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+            client.publish(channel, payload)
+            logger.debug(
+                "Published progress event to %s: %s (progress=%d%%)",
+                channel, event, progress,
+            )
+        except Exception as exc:
+            logger.debug(
+                "Failed to publish progress to Redis (non-blocking): %s. "
+                "Frontend can still poll GET /meetings/{id}.",
+                exc,
             )
 
 

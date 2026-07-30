@@ -1,18 +1,19 @@
 """
 auth/dependencies.py
 
-Defines `get_current_user`, a FastAPI dependency that any protected route
+Defines `get_current_user`, an async FastAPI dependency that any protected route
 can use to require a valid JWT and get the corresponding User object.
 
 Usage in a route:
     @router.get("/me")
-    def me(current_user: User = Depends(get_current_user)):
+    async def me(current_user: User = Depends(get_current_user)):
         return current_user
 """
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database.database import get_db
 from backend.models.user import User
@@ -25,9 +26,9 @@ from backend.auth.jwt_handler import decode_access_token
 bearer_scheme = HTTPBearer()
 
 
-def get_current_user(
+async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -44,7 +45,9 @@ def get_current_user(
     if user_id is None:
         raise credentials_exception
 
-    user = db.query(User).filter(User.id == int(user_id)).first()
+    # Use async query with select() instead of db.query()
+    result = await db.execute(select(User).filter(User.id == int(user_id)))
+    user = result.scalars().first()
     if user is None:
         raise credentials_exception
 

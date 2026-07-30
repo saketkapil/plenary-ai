@@ -2,22 +2,29 @@
 database.py
 
 Purpose:
-This file sets up the connection between our FastAPI backend and PostgreSQL.
+This file sets up the async connection between our FastAPI backend and PostgreSQL.
 It creates 3 core building blocks that the ENTIRE project depends on:
 
-1. engine        -> the actual connection to PostgreSQL
-2. SessionLocal   -> a factory that creates a new DB session per request
-3. Base           -> the parent class that all our ORM models (User, Meeting, etc.) inherit from
+1. engine        -> the actual async connection to PostgreSQL
+2. AsyncSessionLocal -> a factory that creates a new async DB session per request
+3. Base          -> the parent class that all our ORM models (User, Meeting, etc.) inherit from
 
 Every other file (models, routes, services) will import from this file
 instead of creating their own database connections. This keeps the DB
 connection centralized and consistent across the whole app.
+
+IMPORTANT: This uses async SQLAlchemy to prevent blocking the Uvicorn event loop.
+All route handlers MUST:
+1. Be declared as `async def`
+2. Use `await` when calling DB operations
+3. Use AsyncSession instead of Session
 """
 
 import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.orm import sessionmaker, Session, declarative_base
 
 # ---------------------------------------------------------
 # STEP 1: Load environment variables from the .env file
@@ -37,29 +44,59 @@ if not DATABASE_URL:
         "DATABASE_URL=postgresql://username:password@localhost/plenary_ai"
     )
 
+# Convert standard PostgreSQL URL to async PostgreSQL URL
+# postgresql://... → postgresql+asyncpg://...
+if DATABASE_URL.startswith("postgresql://"):
+    ASYNC_DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+elif DATABASE_URL.startswith("postgres://"):
+    ASYNC_DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
+else:
+    ASYNC_DATABASE_URL = DATABASE_URL
+
 # ---------------------------------------------------------
-# STEP 2: Create the SQLAlchemy Engine
+# STEP 2: Create the Async SQLAlchemy Engine (for FastAPI routes)
 # ---------------------------------------------------------
-# The engine manages the actual low-level connection pool to PostgreSQL.
-# `pool_pre_ping=True` checks that a connection is still alive before using
-# it, which avoids random "connection closed" errors during development
-# (e.g. after your laptop sleeps or Postgres restarts).
-engine = create_engine(
+# The async engine manages async connection pool to PostgreSQL.
+# `pool_pre_ping=True` checks that a connection is still alive before using it.
+# `echo=False` means no SQL logging (set to True for debugging).
+engine = create_async_engine(
+    ASYNC_DATABASE_URL,
+    pool_pre_ping=True,
+    echo=False,
+)
+
+# ---------------------------------------------------------
+# STEP 2b: Create a Sync Engine (for Celery tasks & background workers)
+# ---------------------------------------------------------
+# Celery tasks and WebSocket helpers run outside the async event loop,
+# so they need a plain synchronous engine. This does NOT block FastAPI
+# because it is only used in worker processes / threads.
+sync_engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
 )
 
-# ---------------------------------------------------------
-# STEP 3: Create a SessionLocal factory
-# ---------------------------------------------------------
-# SessionLocal is NOT a session itself — it's a factory that creates
-# a new Session object whenever we call SessionLocal().
-# Each API request will get its own session (see get_db() below),
-# and that session will be closed once the request finishes.
+# Sync session factory — used by Celery tasks, WebSocket helpers, and
+# repositories that run in background threads (not the event loop).
 SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=sync_engine,
+)
+
+# ---------------------------------------------------------
+# STEP 3: Create an AsyncSessionLocal factory
+# ---------------------------------------------------------
+# AsyncSessionLocal is NOT a session itself — it's a factory that creates
+# a new AsyncSession object whenever we call it.
+# Each API request will get its own async session (see get_db() below),
+# and that session will be closed once the request finishes.
+AsyncSessionLocal = sessionmaker(
+    engine,
+    class_=AsyncSession,
     autocommit=False,  # we control commits manually (safer, explicit)
     autoflush=False,   # don't auto-flush pending changes before every query
-    bind=engine,
+    expire_on_commit=False,  # async sessions need this for safety
 )
 
 # ---------------------------------------------------------
@@ -72,21 +109,47 @@ Base = declarative_base()
 
 
 # ---------------------------------------------------------
-# STEP 5: Dependency function for FastAPI routes
+# STEP 5: Async dependency function for FastAPI routes
 # ---------------------------------------------------------
-def get_db():
+async def get_db():
     """
-    FastAPI dependency that provides a database session to path operations.
+    FastAPI async dependency that provides an async database session to path operations.
 
     Usage in a route:
         @router.get("/meetings")
-        def list_meetings(db: Session = Depends(get_db)):
-            ...
+        async def list_meetings(db: AsyncSession = Depends(get_db)):
+            meetings = await db.execute(select(Meeting))
+            return meetings.scalars().all()
 
     This pattern guarantees that:
-    - A fresh session is created for each incoming request.
-    - The session is always closed afterward, even if an error occurs,
-      thanks to the try/finally block.
+    - A fresh async session is created for each incoming request.
+    - The session is always closed afterward, even if an error occurs.
+    - The event loop is never blocked.
+    """
+    async with AsyncSessionLocal() as db:
+        try:
+            yield db
+        finally:
+            await db.close()
+
+
+def get_db_sync():
+    """
+    Sync dependency for Celery tasks and other sync contexts.
+    
+    Use this when you need a session in a sync function (Celery worker, 
+    WebSocket helper, etc.) that is NOT running in the Uvicorn event loop.
+    
+    Usage in Celery task or sync service:
+        db = SessionLocal()
+        try:
+            user = db.query(User).first()
+        finally:
+            db.close()
+    
+    Or as a dependency in a non-async route (deprecated in FastAPI but valid):
+        def get_user(db: Session = Depends(get_db_sync)):
+            return db.query(User).first()
     """
     db = SessionLocal()
     try:

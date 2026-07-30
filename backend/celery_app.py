@@ -9,11 +9,20 @@ Import this module wherever you need to enqueue a task or inspect the app:
     from backend.celery_app import celery_app
 
 To run the worker locally (after Redis is running):
-    celery -A backend.celery_app worker --loglevel=info
 
-To run with concurrency 4:
-    celery -A backend.celery_app worker --loglevel=info --concurrency=4
+    Windows (REQUIRED — prefork pool crashes with WinError 5):
+        celery -A backend.celery_app worker --loglevel=info --pool=solo
+
+    Linux / macOS:
+        celery -A backend.celery_app worker --loglevel=info
+
+NOTE: --pool=solo runs tasks in the same process as the worker (no
+subprocess spawning).  This avoids the billiard/semaphore WinError 5
+that occurs when Windows security policies deny access to shared memory
+primitives.  Concurrency is effectively 1, which is fine for dev.
 """
+
+import sys
 
 from celery import Celery
 
@@ -48,8 +57,6 @@ celery_app.conf.update(
     result_expires=86_400,
 
     # Acknowledge the message only after the task function returns.
-    # This means if the worker crashes mid-task, RabbitMQ/Redis will
-    # re-deliver the message to another worker (late ack = at-least-once).
     task_acks_late=True,
 
     # Reject (and re-queue) tasks whose worker was killed unexpectedly.
@@ -59,3 +66,16 @@ celery_app.conf.update(
     # shorter tasks.
     worker_prefetch_multiplier=1,
 )
+
+# ---------------------------------------------------------------------------
+# Windows: force solo pool to avoid billiard WinError 5 / semaphore errors.
+# The prefork pool spawns child processes using Windows semaphores, which
+# are blocked by many AV / security policies.  Solo pool runs everything
+# in-process — concurrency=1 but perfectly fine for development.
+# ---------------------------------------------------------------------------
+if sys.platform == "win32":
+    celery_app.conf.update(
+        worker_pool="solo",
+        # Soft time limits use SIGUSR1 which doesn't exist on Windows — disable.
+        task_soft_time_limit=None,
+    )

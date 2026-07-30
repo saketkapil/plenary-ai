@@ -1,0 +1,46 @@
+"""
+backend/warnings_config.py
+
+Centralised warning suppression — import this module BEFORE any heavy
+third-party imports (pyannote, torch, transformers) to ensure all filters
+are registered before those packages fire their startup warnings.
+
+This module is intentionally side-effect-only: importing it applies the
+filters globally for the current process.
+"""
+import warnings
+
+# pyannote.audio 4.x emits this on every startup when torchcodec FFmpeg DLLs
+# are missing. We bypass torchcodec entirely (audio pre-loaded via soundfile).
+# The exact message changes based on which torchcodec class fails to import,
+# so we filter by the common prefix.
+warnings.filterwarnings(
+    "ignore",
+    message="torchcodec is not installed correctly",
+    category=UserWarning,
+)
+warnings.filterwarnings(
+    "ignore",
+    message=".*cannot import name.*from 'torchcodec",
+    category=UserWarning,
+)
+
+# Benign pyannote pooling numerical warning (GPU/CPU floating point artefact)
+warnings.filterwarnings(
+    "ignore",
+    message=r"std\(\): degrees of freedom is <= 0",
+    category=UserWarning,
+)
+
+# PyTorch legacy quantization API deprecation (not used by this project)
+warnings.filterwarnings(
+    "ignore",
+    message="torch.quantize_per_tensor",
+    category=UserWarning,
+)
+
+# triton missing — flop counting won't work, irrelevant for inference
+warnings.filterwarnings(
+    "ignore",
+    message="triton not found",
+)

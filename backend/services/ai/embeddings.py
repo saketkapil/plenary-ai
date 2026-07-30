@@ -92,8 +92,31 @@ class EmbeddingService:
             self.model_name, self.device,
         )
         try:
-            # sentence-transformers may fail to import in some envs due to
-            # torchcodec DLL issues on Windows — guard the import.
+            # torchcodec fails to load on Windows when FFmpeg DLLs are absent.
+            # transformers (a sentence-transformers dependency) calls
+            # importlib.util.find_spec("torchcodec") at import time, which
+            # crashes if torchcodec's __spec__ is None.  pyannote loads the
+            # real (broken) torchcodec first, so we REPLACE it with a stub
+            # that has a proper __spec__ so find_spec won't crash.
+            import importlib.util
+            import sys
+            import types
+            _TORCHCODEC_STUBS = [
+                "torchcodec",
+                "torchcodec._internally_replaced_utils",
+                "torchcodec.decoders",
+                "torchcodec.decoders._video_decoder",
+            ]
+            for _mod in _TORCHCODEC_STUBS:
+                stub = types.ModuleType(_mod)
+                stub.__spec__ = importlib.util.spec_from_loader(  # type: ignore[attr-defined]
+                    _mod, loader=None
+                )
+                stub.__package__ = (  # type: ignore[attr-defined]
+                    _mod.rsplit(".", 1)[0] if "." in _mod else _mod
+                )
+                sys.modules[_mod] = stub  # Replace, not conditionally insert
+
             from sentence_transformers import SentenceTransformer  # type: ignore
         except Exception as exc:
             raise EmbeddingError(

@@ -426,18 +426,42 @@ class OCRService:
 
     def _easyocr_ocr(self, frame_path: Path) -> Tuple[str, float]:
         """
-        Run EasyOCR on *frame_path*.
+        Run EasyOCR on *frame_path* with thread-based timeout.
+
+        EasyOCR can hang on certain images. We use a 30-second timeout
+        to prevent blocking the entire pipeline.
 
         EasyOCR returns: list of ([bbox_pts], text, confidence)
         We join all detected text blocks and average the confidences.
         """
+        import threading
+        
+        result_container = {"result": None, "error": None}
+        
+        def run_easyocr():
+            try:
+                result_container["result"] = self._easyocr_reader.readtext(  # type: ignore[union-attr]
+                    str(frame_path),
+                    detail=1,          # include bbox + confidence
+                    paragraph=False,   # one item per text block
+                )
+            except Exception as exc:
+                result_container["error"] = exc
+        
         try:
-            result = self._easyocr_reader.readtext(  # type: ignore[union-attr]
-                str(frame_path),
-                detail=1,          # include bbox + confidence
-                paragraph=False,   # one item per text block
-            )
-
+            thread = threading.Thread(target=run_easyocr, daemon=False)
+            thread.start()
+            thread.join(timeout=30)  # 30-second timeout per frame
+            
+            if thread.is_alive():
+                logger.warning("EasyOCR timeout on %s (>30s) — skipping", frame_path.name)
+                return "", 0.0
+            
+            if result_container["error"]:
+                logger.debug("EasyOCR frame error (%s): %s", frame_path.name, result_container["error"])
+                return "", 0.0
+            
+            result = result_container["result"]
             if not result:
                 return "", 0.0
 
