@@ -89,3 +89,6 @@ fix_alembic_head.py
 # Temporary local utilities
 seed_database.py
 
+tests/create_test_audio.py
+tests/fixtures/
+tests/test_*.py
