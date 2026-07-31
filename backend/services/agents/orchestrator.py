@@ -1,7 +1,15 @@
 """
 backend/services/agents/orchestrator.py
 
-Phase 4 — Top-level orchestration entry point.
+Phase 4 / Phase 5 — Top-level orchestration entry point.
+
+Phase 5 additions
+-----------------
+- generate_timeline   : opt-in post-processing (include_timeline=True)
+- generate_speaker_insights : opt-in post-processing (include_speaker_insights=True)
+- run_insights_node   : opt-in LangGraph node (include_insights=True)
+- run_recommendations_node : opt-in LangGraph node (include_recommendations=True)
+All Phase 5 features default to False so existing callers are unaffected.
 
 This is the single function the backend teammate calls.
 
@@ -13,25 +21,18 @@ Usage
         meeting_id          = 42,
         requested_caps      = [AgentCapability.SUMMARIZER,
                                AgentCapability.ACTION_ITEM],
-        db                  = db_session,         # for memory + retrieval
+        db                  = db_session,
         user_query          = "What did we decide about the budget?",
-        session_id          = "sess_abc123",      # for multi-turn QA memory
-        user_id             = 7,                  # for cross-meeting context
-        use_cache           = True,               # skip agents with cached output
+        session_id          = "sess_abc123",
+        user_id             = 7,
+        use_cache           = True,
+        include_timeline    = True,    # Phase 5 opt-in
     )
-
-    # result is a MeetingIntelligenceResult Pydantic model
-    print(result.model_dump_json(indent=2))
 
 FastAPI route example (backend teammate wires this):
 -----------------------------------------------------
     @router.post("/meetings/{meeting_id}/intelligence")
-    def run_intelligence(
-        meeting_id: int,
-        body: IntelligenceRequest,
-        db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user),
-    ):
+    def run_intelligence(...):
         result = run_meeting_intelligence(
             meeting_id     = meeting_id,
             requested_caps = body.capabilities,
@@ -67,12 +68,14 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _CAP_STATE_KEY: dict = {
-    AgentCapability.SUMMARIZER:  "summarizer_output",
-    AgentCapability.ACTION_ITEM: "action_item_output",
-    AgentCapability.DECISION:    "decision_output",
-    AgentCapability.RISK:        "risk_output",
-    AgentCapability.QA:          "qa_output",
-    AgentCapability.FOLLOW_UP:   "follow_up_output",
+    AgentCapability.SUMMARIZER:      "summarizer_output",
+    AgentCapability.ACTION_ITEM:     "action_item_output",
+    AgentCapability.DECISION:        "decision_output",
+    AgentCapability.RISK:            "risk_output",
+    AgentCapability.QA:              "qa_output",
+    AgentCapability.FOLLOW_UP:       "follow_up_output",
+    AgentCapability.INSIGHTS:        "insights_output",         # Phase 5.4
+    AgentCapability.RECOMMENDATIONS: "recommendations_output",  # Phase 5.5
 }
 
 
@@ -89,6 +92,11 @@ def run_meeting_intelligence(
     user_id:         Optional[int]          = None,
     use_cache:       bool                   = True,
     transcript_chunks: Optional[List[ChunkContext]] = None,
+    # ── Phase 5 opt-in post-processing ───────────────────────────────
+    include_timeline:           bool = False,
+    include_speaker_insights:   bool = False,
+    include_insights:           bool = False,
+    include_recommendations:    bool = False,
 ) -> MeetingIntelligenceResult:
     """
     Run the multi-agent intelligence graph for a single meeting.
@@ -96,30 +104,26 @@ def run_meeting_intelligence(
     Parameters
     ----------
     meeting_id : int
-        DB primary key of the meeting.
     requested_caps : List[AgentCapability]
-        Which agents to run. The Supervisor may narrow this further based
-        on user_query. Pass ALL capabilities for a full report.
     db : Session
-        Active SQLAlchemy session (used by memory, retrieval, cache).
     user_query : str, optional
-        Natural-language question (required for QA agent, optional for others).
     session_id : str, optional
-        Stable identifier for a chat session (enables multi-turn QA memory).
-        Auto-generated if omitted.
     user_id : int, optional
-        User ID for cross-meeting context. If omitted, Tier 3 memory is skipped.
     use_cache : bool
-        When True, restore previously-run agent outputs from DB cache and skip
-        re-running those agents unless explicitly requested.
     transcript_chunks : list, optional
-        Pre-loaded chunks. If None, loaded from DB automatically.
+    include_timeline : bool
+        Phase 5.2 — generate Timeline from agent outputs (no LLM call).
+    include_speaker_insights : bool
+        Phase 5.3 — per-speaker participation breakdown (no LLM call).
+    include_insights : bool
+        Phase 5.4 — cross-cutting meeting insights (LangGraph node).
+    include_recommendations : bool
+        Phase 5.5 — smart recommendations with citations (LangGraph node).
 
     Returns
     -------
     MeetingIntelligenceResult
-        Always returns a result (never raises). Errors are captured in
-        result.errors and result.partial is set to True on partial failure.
+        Always returns a result. Errors are captured in result.errors.
     """
     import uuid
     _session_id = session_id or str(uuid.uuid4())
@@ -210,6 +214,59 @@ def run_meeting_intelligence(
     if user_id is not None:
         agent_memory.update_cross_meeting_context(user_id, meeting_id, result)
 
+    # ── 12. Phase 5 post-processing (opt-in) ─────────────────────────
+    if include_timeline:
+        try:
+            from backend.services.agents.timeline import generate_timeline
+            result.timeline = generate_timeline(
+                action_items    = result.action_items,
+                decisions       = result.decisions,
+                risks           = result.risks,
+                chunks          = chunks,
+                topic_summaries = (
+                    result.summary.topic_summaries if result.summary else []
+                ),
+            )
+            logger.info(
+                "Timeline: %d events for meeting=%d",
+                result.timeline.total, meeting_id,
+            )
+        except Exception as exc:
+            logger.warning("Timeline post-processing failed: %s", exc)
+
+    if include_speaker_insights:
+        try:
+            from backend.services.agents.speaker_insights import generate_speaker_insights
+            result.speaker_insights = generate_speaker_insights(
+                chunks       = chunks,
+                action_items = result.action_items,
+                decisions    = result.decisions,
+            )
+            logger.info(
+                "SpeakerInsights: %d speakers for meeting=%d",
+                result.speaker_insights.total_speakers, meeting_id,
+            )
+        except Exception as exc:
+            logger.warning("SpeakerInsights post-processing failed: %s", exc)
+
+    if include_insights:
+        try:
+            from backend.services.agents.insights import insights_node
+            insights_state = {**final_state}
+            insights_result = insights_node(insights_state)
+            result.insights = insights_result.get("insights_output")
+        except Exception as exc:
+            logger.warning("Insights node failed: %s", exc)
+
+    if include_recommendations:
+        try:
+            from backend.services.agents.recommendations import recommendations_node
+            reco_state  = {**final_state}
+            reco_result = recommendations_node(reco_state)
+            result.recommendations = reco_result.get("recommendations_output")
+        except Exception as exc:
+            logger.warning("Recommendations node failed: %s", exc)
+
     logger.info(
         "Intelligence complete: meeting=%d  caps=%s  errors=%d  partial=%s",
         meeting_id,
@@ -286,16 +343,20 @@ def _merge_cached_into_result(
     cached_outputs: dict,
 ) -> None:
     """Write cached outputs into the result object where fields are still None."""
-    if result.summary     is None and "summarizer_output"   in cached_outputs:
-        result.summary     = cached_outputs["summarizer_output"]
-    if result.action_items is None and "action_item_output" in cached_outputs:
-        result.action_items = cached_outputs["action_item_output"]
-    if result.decisions    is None and "decision_output"    in cached_outputs:
-        result.decisions    = cached_outputs["decision_output"]
-    if result.risks        is None and "risk_output"        in cached_outputs:
-        result.risks        = cached_outputs["risk_output"]
-    if result.follow_up    is None and "follow_up_output"   in cached_outputs:
-        result.follow_up    = cached_outputs["follow_up_output"]
+    if result.summary         is None and "summarizer_output"      in cached_outputs:
+        result.summary         = cached_outputs["summarizer_output"]
+    if result.action_items    is None and "action_item_output"     in cached_outputs:
+        result.action_items    = cached_outputs["action_item_output"]
+    if result.decisions       is None and "decision_output"        in cached_outputs:
+        result.decisions       = cached_outputs["decision_output"]
+    if result.risks           is None and "risk_output"            in cached_outputs:
+        result.risks           = cached_outputs["risk_output"]
+    if result.follow_up       is None and "follow_up_output"       in cached_outputs:
+        result.follow_up       = cached_outputs["follow_up_output"]
+    if result.insights        is None and "insights_output"        in cached_outputs:
+        result.insights        = cached_outputs["insights_output"]
+    if result.recommendations is None and "recommendations_output" in cached_outputs:
+        result.recommendations = cached_outputs["recommendations_output"]
 
 
 def _cache_new_outputs(
@@ -306,11 +367,13 @@ def _cache_new_outputs(
 ) -> None:
     """Persist newly-generated agent outputs to the DB cache."""
     cap_result_map = {
-        AgentCapability.SUMMARIZER:  result.summary,
-        AgentCapability.ACTION_ITEM: result.action_items,
-        AgentCapability.DECISION:    result.decisions,
-        AgentCapability.RISK:        result.risks,
-        AgentCapability.FOLLOW_UP:   result.follow_up,
+        AgentCapability.SUMMARIZER:      result.summary,
+        AgentCapability.ACTION_ITEM:     result.action_items,
+        AgentCapability.DECISION:        result.decisions,
+        AgentCapability.RISK:            result.risks,
+        AgentCapability.FOLLOW_UP:       result.follow_up,
+        AgentCapability.INSIGHTS:        result.insights,         # Phase 5.4
+        AgentCapability.RECOMMENDATIONS: result.recommendations,  # Phase 5.5
         # QA is intentionally excluded from caching
     }
     for cap in caps_run:

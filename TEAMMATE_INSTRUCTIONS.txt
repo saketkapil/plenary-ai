@@ -1,0 +1,162 @@
+================================================================================
+                    PHASE 5 INTEGRATION — TEAMMATE INSTRUCTIONS
+================================================================================
+
+Hi! Phase 5 is complete and ready for integration. Follow these steps:
+
+================================================================================
+STEP 1: READ THE GUIDE (5 minutes)
+================================================================================
+
+Open and read: PHASE_5_INTEGRATION.md (in workspace root)
+
+This single file contains everything you need:
+  • What Phase 5 features are
+  • Copy-paste API route code
+  • Integration steps
+  • Response examples
+  • Troubleshooting
+
+================================================================================
+STEP 2: RUN TESTS (2 minutes)
+================================================================================
+
+Verify everything works:
+
+    .\venv\Scripts\Activate.ps1
+    pytest backend/tests/agents/test_phase5.py -v
+
+Expected result: ✅ 119 passed in ~33 seconds
+
+If tests pass, proceed. If not, check troubleshooting in PHASE_5_INTEGRATION.md
+
+================================================================================
+STEP 3: ADD API ROUTE (10 minutes)
+================================================================================
+
+The route code is in PHASE_5_INTEGRATION.md section "Add This API Route"
+
+1. Create file: backend/routes/intelligence.py
+2. Copy the route code from the guide
+3. Save the file
+
+That's it. The code is ready to copy-paste.
+
+================================================================================
+STEP 4: REGISTER ROUTE IN MAIN.PY (2 minutes)
+================================================================================
+
+In backend/main.py, add these lines:
+
+    from backend.routes.intelligence import router as intelligence_router
+    app.include_router(intelligence_router)
+
+Done!
+
+================================================================================
+STEP 5: TEST LOCALLY (5 minutes)
+================================================================================
+
+Start the server:
+
+    uvicorn backend.main:app --reload
+
+In another terminal, test the endpoint:
+
+    curl -X POST http://localhost:8000/meetings/25/intelligence
+
+You should get back a JSON response with:
+  - executive_brief
+  - timeline
+  - speaker_insights
+  - insights
+  - recommendations
+
+Example response is in PHASE_5_INTEGRATION.md
+
+================================================================================
+STEP 6: DEPLOY (5 minutes)
+================================================================================
+
+Deploy to your environment. No risk — fully backward compatible:
+
+  ✅ No breaking changes
+  ✅ No database migrations
+  ✅ Phase 4 code unaffected
+  ✅ All old tests still pass
+
+Safe to ship immediately!
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+If something doesn't work, see "Troubleshooting" section in PHASE_5_INTEGRATION.md
+
+Common issues:
+  • ModuleNotFoundError: langgraph
+    → pip install langgraph langchain-core langchain-groq
+
+  • Groq API key error
+    → Add GROQ_API_KEY to .env
+
+  • Tests fail
+    → git pull && pytest backend/tests/agents/test_phase5.py -v
+
+  • Empty response
+    → Check meeting has chunks (see troubleshooting in guide)
+
+================================================================================
+YOUR CHECKLIST
+================================================================================
+
+□ Read PHASE_5_INTEGRATION.md
+□ Run tests (pytest backend/tests/agents/test_phase5.py -v)
+□ Create backend/routes/intelligence.py
+□ Copy API route code from guide
+□ Register route in backend/main.py
+□ Test locally (curl endpoint)
+□ Deploy
+□ Done!
+
+Total time: ~30 minutes
+Risk: None (fully backward compatible)
+
+================================================================================
+WHAT YOU'RE DELIVERING TO FRONTEND
+================================================================================
+
+POST /meetings/{id}/intelligence
+
+Returns all meeting intelligence:
+  • executive_brief: One-liner action summary
+  • timeline: Key moments with timestamps
+  • speaker_insights: Per-speaker participation
+  • insights: Sentiment, tensions, effectiveness
+  • recommendations: Next steps (prioritized)
+
+Example response in PHASE_5_INTEGRATION.md
+
+================================================================================
+QUESTIONS?
+================================================================================
+
+Everything you need is in: PHASE_5_INTEGRATION.md
+
+If something is unclear:
+  • See the "Key Files Reference" section (shows where code lives)
+  • See the "Response Example" section (shows what you're returning)
+  • See the "Troubleshooting" section (common issues)
+
+================================================================================
+                            LET'S GO! 🚀
+================================================================================
+
+You have one file to read (PHASE_5_INTEGRATION.md) and one simple task:
+Add one API route and register it in main.py. That's it.
+
+30 minutes from now, Phase 5 will be live.
+
+Good luck!
+
+================================================================================

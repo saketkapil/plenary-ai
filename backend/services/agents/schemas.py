@@ -1,7 +1,7 @@
 """
 backend/services/agents/schemas.py
 
-Phase 4 — Pydantic output schemas for every agent.
+Phase 4 / Phase 5 — Pydantic output schemas for every agent.
 
 Rules
 -----
@@ -10,12 +10,20 @@ Rules
   Optional with a sensible default so agents never crash the graph.
 - Backend teammate consumes these directly from the API; field names and
   types are frozen — add new fields only at the END of each model.
+
+Schema version changelog
+------------------------
+1.0  — Phase 4 baseline
+1.1  — Phase 5 additions (additive only, no breaking changes):
+         SummarizerOutput  : + executive_brief
+         MeetingIntelligenceResult : + insights, recommendations,
+                                       speaker_insights, timeline
 """
 
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -37,12 +45,14 @@ class TranscriptRef(BaseModel):
 # ---------------------------------------------------------------------------
 
 class AgentCapability(str, Enum):
-    SUMMARIZER  = "summarizer"
-    ACTION_ITEM = "action_item"
-    DECISION    = "decision"
-    RISK        = "risk"
-    QA          = "qa"
-    FOLLOW_UP   = "follow_up"
+    SUMMARIZER       = "summarizer"
+    ACTION_ITEM      = "action_item"
+    DECISION         = "decision"
+    RISK             = "risk"
+    QA               = "qa"
+    FOLLOW_UP        = "follow_up"
+    INSIGHTS         = "insights"          # Phase 5.4
+    RECOMMENDATIONS  = "recommendations"   # Phase 5.5
 
 
 class SupervisorOutput(BaseModel):
@@ -69,7 +79,7 @@ class TopicSummary(BaseModel):
 
 
 class SummarizerOutput(BaseModel):
-    schema_version:      Literal["1.0"] = "1.0"
+    schema_version:      Literal["1.0", "1.1"] = "1.1"
     executive_summary:   str            = Field(
         "", description="2–3 sentence executive summary"
     )
@@ -84,6 +94,17 @@ class SummarizerOutput(BaseModel):
     )
     topic_summaries:     List[TopicSummary] = Field(
         default_factory=list, description="Per-topic breakdown"
+    )
+    # ── Phase 5.1 — Executive Brief (schema_version 1.1) ─────────────
+    executive_brief:     str            = Field(
+        "",
+        description=(
+            "3-5 sentence decision-maker-oriented brief. Focuses exclusively on: "
+            "(1) key decisions made, (2) critical risks or blockers, "
+            "(3) immediate next steps required. Distinct from executive_summary "
+            "which describes what was discussed. This field answers: "
+            "'What do I need to know and act on?'"
+        ),
     )
 
 
@@ -238,7 +259,7 @@ class MeetingIntelligenceResult(BaseModel):
     Top-level result returned by run_meeting_intelligence().
     Backend teammate consumes this directly.
     """
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     meeting_id:     int
 
     # Per-agent outputs — None when agent was not requested or failed
@@ -249,9 +270,188 @@ class MeetingIntelligenceResult(BaseModel):
     qa:             Optional[QAOutput]          = None
     follow_up:      Optional[FollowUpOutput]    = None
 
+    # ── Phase 5 outputs (schema_version 1.1) ────────────────────────
+    # Set by post-processing functions; None when not requested
+    insights:         Optional["InsightsOutput"]        = None
+    recommendations:  Optional["RecommendationOutput"]  = None
+    speaker_insights: Optional["SpeakerInsightsOutput"] = None
+    timeline:         Optional["TimelineOutput"]        = None
+
     # Meta
     capabilities_run: List[AgentCapability]  = Field(default_factory=list)
     errors:           List[AgentError]       = Field(default_factory=list)
     partial:          bool = Field(
         False, description="True when some agents failed but others succeeded"
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 schemas
+# Added here so MeetingIntelligenceResult forward-refs resolve correctly.
+# Each section is fleshed out as its feature is built.
+# ---------------------------------------------------------------------------
+
+# ── 5.2 Timeline ─────────────────────────────────────────────────────────
+
+class TimelineEventType(str, Enum):
+    TOPIC_TRANSITION = "topic_transition"
+    DECISION         = "decision"
+    RISK_RAISED      = "risk_raised"
+    ACTION_ASSIGNED  = "action_assigned"
+    KEY_MOMENT       = "key_moment"
+
+
+class TimelineEvent(BaseModel):
+    """A single timestamped moment extracted from the meeting."""
+    timestamp:   float            = Field(..., description="Seconds from start")
+    event_type:  TimelineEventType
+    description: str              = Field(..., description="What happened")
+    speaker:     Optional[str]    = Field(None, description="Speaker if attributable")
+    reference:   Optional[TranscriptRef] = Field(
+        None, description="Back-reference to source chunk"
+    )
+
+
+class TimelineOutput(BaseModel):
+    schema_version: Literal["1.1"] = "1.1"
+    events:         List[TimelineEvent] = Field(default_factory=list)
+    total:          int = Field(0)
+
+    def model_post_init(self, __context: Any) -> None:
+        self.total = len(self.events)
+
+
+# ── 5.3 Speaker Insights ─────────────────────────────────────────────────
+
+class SpeakerInsight(BaseModel):
+    """Per-speaker breakdown of participation and contribution."""
+    speaker:           str             = Field(..., description="Speaker identifier")
+    talk_time_seconds: float           = Field(0.0, description="Total speaking time")
+    talk_time_pct:     float           = Field(
+        0.0, description="Share of total meeting talk time [0-100]"
+    )
+    word_count:        int             = Field(0, description="Approximate word count")
+    chunk_count:       int             = Field(0, description="Number of chunks attributed")
+    key_points:        List[str]       = Field(
+        default_factory=list,
+        description="Key points this speaker raised (derived from transcript)",
+    )
+    action_items_owned: List[str]      = Field(
+        default_factory=list,
+        description="Action items assigned to this speaker",
+    )
+    decisions_made:    List[str]       = Field(
+        default_factory=list,
+        description="Decisions this speaker was a participant in",
+    )
+    sentiment:         Literal["positive", "neutral", "negative", "mixed"] = "neutral"
+
+
+class SpeakerInsightsOutput(BaseModel):
+    schema_version: Literal["1.1"] = "1.1"
+    speakers:       List[SpeakerInsight] = Field(default_factory=list)
+    total_speakers: int = Field(0)
+    # Most talkative speaker
+    dominant_speaker: Optional[str] = Field(
+        None, description="Speaker with highest talk_time_pct"
+    )
+    participation_balance: Literal["balanced", "unbalanced", "dominated"] = "balanced"
+
+    def model_post_init(self, __context: Any) -> None:
+        self.total_speakers = len(self.speakers)
+        if self.speakers:
+            top = max(self.speakers, key=lambda s: s.talk_time_pct)
+            self.dominant_speaker = top.speaker
+            if top.talk_time_pct >= 60:
+                self.participation_balance = "dominated"
+            elif top.talk_time_pct >= 40:
+                self.participation_balance = "unbalanced"
+            else:
+                self.participation_balance = "balanced"
+
+
+# ── 5.4 Meeting Insights ─────────────────────────────────────────────────
+
+class SentimentShift(BaseModel):
+    """A point in the meeting where overall tone shifted."""
+    timestamp:    Optional[float] = None
+    from_tone:    str             = Field(..., description="Tone before the shift")
+    to_tone:      str             = Field(..., description="Tone after the shift")
+    trigger:      Optional[str]   = Field(None, description="What caused the shift")
+
+
+class RecurringTopic(BaseModel):
+    """A topic that came up multiple times across the meeting."""
+    topic:          str       = Field(..., description="Topic label")
+    occurrences:    int       = Field(..., description="How many times it came up")
+    chunk_ids:      List[int] = Field(default_factory=list)
+    significance:   Literal["high", "medium", "low"] = "medium"
+
+
+class InsightsOutput(BaseModel):
+    schema_version:       Literal["1.1"] = "1.1"
+    overall_sentiment:    Literal["positive", "neutral", "negative", "mixed"] = "neutral"
+    sentiment_shifts:     List[SentimentShift] = Field(default_factory=list)
+    recurring_topics:     List[RecurringTopic] = Field(default_factory=list)
+    participation_note:   str = Field(
+        "",
+        description=(
+            "Plain-English observation about participation balance, "
+            "e.g. 'Alice dominated 68% of discussion.'"
+        ),
+    )
+    meeting_effectiveness: Literal["high", "medium", "low"] = "medium"
+    effectiveness_reason:  str = Field(
+        "",
+        description="One sentence explaining the effectiveness rating.",
+    )
+    key_tensions:          List[str] = Field(
+        default_factory=list,
+        description="Points of disagreement or unresolved friction identified.",
+    )
+
+
+# ── 5.5 Smart Recommendations ─────────────────────────────────────────────
+
+class SourceRef(BaseModel):
+    """
+    Citation back to the upstream agent output that drove a recommendation.
+    Uses the same pattern as QA Citation but references agent output, not chunks.
+    """
+    agent:       str            = Field(
+        ..., description="Which agent produced the source: summarizer/action_item/decision/risk"
+    )
+    item_index:  Optional[int]  = Field(
+        None, description="Index into the agent's output list (0-based)"
+    )
+    description: str            = Field(
+        ..., description="Brief description of the referenced source item"
+    )
+
+
+class Recommendation(BaseModel):
+    title:       str            = Field(..., description="Short recommendation title")
+    detail:      str            = Field(
+        ..., description="2-3 sentence explanation of the recommended action"
+    )
+    priority:    Literal["high", "medium", "low"] = "medium"
+    sources:     List[SourceRef] = Field(
+        default_factory=list,
+        description="Which upstream agent outputs this is derived from",
+    )
+    category:    Literal[
+        "process", "ownership", "risk_mitigation", "communication", "follow_up"
+    ] = "process"
+
+
+class RecommendationOutput(BaseModel):
+    schema_version:  Literal["1.1"] = "1.1"
+    recommendations: List[Recommendation] = Field(default_factory=list)
+    total:           int = Field(0)
+
+    def model_post_init(self, __context: Any) -> None:
+        self.total = len(self.recommendations)
+
+
+# Resolve forward references used in MeetingIntelligenceResult
+MeetingIntelligenceResult.model_rebuild()

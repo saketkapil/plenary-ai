@@ -1,7 +1,13 @@
 """
 backend/services/agents/summarizer.py
 
-Phase 4 — Meeting Summarizer Agent (LangGraph node).
+Phase 4 / Phase 5.1 — Meeting Summarizer Agent (LangGraph node).
+
+Phase 5.1 changes
+-----------------
+- Prompt updated to produce `executive_brief` (decision-maker-oriented,
+  3-5 sentences focused on decisions/risks/next-steps).
+- schema_version bumped to "1.1" (additive — old consumers still work).
 
 Testable in isolation:
     from backend.services.agents.summarizer import summarizer_node
@@ -25,11 +31,13 @@ from backend.services.agents._base import build_transcript_context, parse_with_r
 logger = logging.getLogger(__name__)
 
 _EMPTY_OUTPUT = SummarizerOutput(
+    schema_version     = "1.1",
     executive_summary  = "",
     detailed_summary   = "",
     key_highlights     = [],
     discussion_points  = [],
     topic_summaries    = [],
+    executive_brief    = "",
 )
 
 
@@ -62,7 +70,9 @@ def summarizer_node(state: MeetingAgentState) -> Dict[str, Any]:
         output = _EMPTY_OUTPUT
 
     logger.info(
-        "Summarizer: highlights=%d  topics=%d",
-        len(output.key_highlights), len(output.topic_summaries),
+        "Summarizer: highlights=%d  topics=%d  brief_chars=%d",
+        len(output.key_highlights),
+        len(output.topic_summaries),
+        len(output.executive_brief),
     )
     return {"summarizer_output": output, "errors": errors}
