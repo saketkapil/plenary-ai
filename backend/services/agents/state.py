@@ -30,7 +30,9 @@ from backend.services.agents.schemas import (
     AgentError,
     DecisionOutput,
     FollowUpOutput,
+    InsightsOutput,
     QAOutput,
+    RecommendationOutput,
     RiskOutput,
     SupervisorOutput,
     SummarizerOutput,
@@ -84,6 +86,8 @@ class MeetingAgentState(TypedDict, total=False):
     risk_output:         Optional[RiskOutput]
     qa_output:           Optional[QAOutput]
     follow_up_output:    Optional[FollowUpOutput]
+    insights_output:          Optional[InsightsOutput]         # Phase 5.4
+    recommendations_output:   Optional[RecommendationOutput]   # Phase 5.5
 
     # ── Control flow ─────────────────────────────────────────────────────
     # Maps agent name → retry count remaining (starts at MAX_RETRIES)
@@ -123,6 +127,8 @@ def make_initial_state(
         risk_output        = None,
         qa_output          = None,
         follow_up_output   = None,
+        insights_output           = None,
+        recommendations_output    = None,
         retry_counts       = {},
         errors             = [],
         finished           = False,
