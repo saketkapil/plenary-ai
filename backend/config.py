@@ -236,6 +236,75 @@ class Settings:
         os.getenv("RAG_MAX_CONTEXT_TOKENS", "4000")
     )
 
+    # ==========================
+    # Phase 6 — AI Optimization
+    # ==========================
+
+    # --- Prompt Manager ---
+    PROMPT_COMPRESSION_ENABLED: bool = os.getenv(
+        "PROMPT_COMPRESSION_ENABLED", "false"
+    ).lower() == "true"
+
+    # --- Token Manager ---
+    TOKEN_MANAGER_MODEL: str = os.getenv("TOKEN_MANAGER_MODEL", "gpt-4")
+    TOKEN_MAX_CONTEXT:   int = int(os.getenv("TOKEN_MAX_CONTEXT", "8000"))
+    TOKEN_PRUNE_STRATEGY: str = os.getenv(
+        "TOKEN_PRUNE_STRATEGY", "top-scored"
+    )  # top-scored | sequential | balanced
+
+    # --- Cost Tracker ---
+    COST_TRACKING_ENABLED: bool = os.getenv(
+        "COST_TRACKING_ENABLED", "true"
+    ).lower() == "true"
+
+    # --- Parallel Execution ---
+    AGENT_PARALLEL_ENABLED: bool = os.getenv(
+        "AGENT_PARALLEL_ENABLED", "true"
+    ).lower() == "true"
+    AGENT_DEFAULT_TIMEOUT:  int  = int(os.getenv("AGENT_DEFAULT_TIMEOUT", "30"))  # seconds
+    AGENT_PARALLEL_WORKERS: int  = int(os.getenv("AGENT_PARALLEL_WORKERS", "8"))
+
+    # --- Model Router ---
+    MODEL_ROUTING_ENABLED:    bool = os.getenv(
+        "MODEL_ROUTING_ENABLED", "false"
+    ).lower() == "true"
+    MODEL_ROUTING_FAST_MODEL:    str = os.getenv(
+        "MODEL_ROUTING_FAST_MODEL", "llama-3.1-8b-instant"
+    )
+    MODEL_ROUTING_QUALITY_MODEL: str = os.getenv(
+        "MODEL_ROUTING_QUALITY_MODEL", "llama-3.3-70b-versatile"
+    )
+    MODEL_ROUTING_TOKEN_THRESHOLD: int = int(
+        os.getenv("MODEL_ROUTING_TOKEN_THRESHOLD", "2000")
+    )
+
+    # --- Response Cache (Redis) ---
+    RESPONSE_CACHE_ENABLED: bool = os.getenv(
+        "RESPONSE_CACHE_ENABLED", "true"
+    ).lower() == "true"
+    RESPONSE_CACHE_TTL_SECONDS: int = int(
+        os.getenv("RESPONSE_CACHE_TTL_SECONDS", "86400")
+    )  # 24 hours default
+
+    # --- Guardrails ---
+    GUARDRAILS_ENABLED:          bool  = os.getenv(
+        "GUARDRAILS_ENABLED", "true"
+    ).lower() == "true"
+    GUARDRAILS_INJECTION_CHECK:  bool  = os.getenv(
+        "GUARDRAILS_INJECTION_CHECK", "true"
+    ).lower() == "true"
+    GUARDRAILS_GROUNDING_CHECK:  bool  = os.getenv(
+        "GUARDRAILS_GROUNDING_CHECK", "true"
+    ).lower() == "true"
+    GUARDRAILS_GROUNDING_THRESHOLD: float = float(
+        os.getenv("GUARDRAILS_GROUNDING_THRESHOLD", "0.15")
+    )
+
+    # --- Monitoring ---
+    MONITORING_ENABLED: bool = os.getenv(
+        "MONITORING_ENABLED", "true"
+    ).lower() == "true"
+
     def __init__(self) -> None:
         # Fail fast if critical secrets are missing
         if not self.SECRET_KEY:
