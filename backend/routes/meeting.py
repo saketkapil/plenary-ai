@@ -28,6 +28,7 @@ from backend.schemas.meeting import (
     SignedUrlResponse,
     PipelineResultResponse,
 )
+from backend.schemas.meeting_chunk import MeetingChunkResponse
 from backend.auth.dependencies import get_current_user
 from backend.services.meeting_service import upload_meeting_file
 from backend.services import storage_service
@@ -535,8 +536,80 @@ async def delete_meeting(
     return None
 
 
-@router.post(
-    "/{meeting_id}/intelligence",
+@router.get(
+    "/{meeting_id}/chunks",
+    response_model=List[MeetingChunkResponse],
+    status_code=status.HTTP_200_OK,
+)
+async def get_meeting_chunks(
+    meeting_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get all chunks for a meeting, including semantic embeddings.
+    
+    Returns chunks with their full metadata, including:
+    - Text content
+    - Speaker information
+    - Time boundaries
+    - Embedding status
+    - 384-dimensional semantic embedding vectors (if available)
+    
+    Chunks are ordered by chunk_index (chronological order).
+    
+    Raises:
+        404: If meeting not found
+        403: If user doesn't own the meeting
+    """
+    import json as _json
+    from backend.models.meeting_chunk import MeetingChunk
+    from backend.schemas.meeting_chunk import MeetingChunkResponse
+    
+    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    
+    result = await db.execute(
+        select(MeetingChunk)
+        .filter(MeetingChunk.meeting_id == meeting_id)
+        .order_by(MeetingChunk.chunk_index.asc())
+    )
+    chunks = result.scalars().all()
+    
+    logger.info(
+        f"User {current_user.id} retrieved {len(chunks)} chunks for meeting {meeting_id}"
+    )
+    
+    def parse_embedding(embedding_value):
+        """Parse embedding from JSON string or list."""
+        if embedding_value is None:
+            return None
+        if isinstance(embedding_value, list):
+            return embedding_value
+        if isinstance(embedding_value, str):
+            try:
+                return _json.loads(embedding_value)
+            except _json.JSONDecodeError:
+                return None
+        return None
+    
+    return [
+        MeetingChunkResponse(
+            id=chunk.id,
+            meeting_id=chunk.meeting_id,
+            chunk_index=chunk.chunk_index,
+            text=chunk.text,
+            speaker=chunk.speaker,
+            start_time=chunk.start_time,
+            end_time=chunk.end_time,
+            embedding_status=chunk.embedding_status,
+            embedding=parse_embedding(chunk.embedding),
+            created_at=chunk.created_at,
+        )
+        for chunk in chunks
+    ]
+
+
+@router.post("/{meeting_id}/intelligence",
     response_model=IntelligenceResponse,
     status_code=status.HTTP_200_OK,
 )

@@ -3,7 +3,7 @@ models/meeting_chunk.py
 
 Text chunks prepared for embedding.
 Each meeting is split into many chunks.
-No embedding vector column yet — that's a later phase.
+Chunks store semantic embeddings (384-dim vectors from E5-small-v2).
 """
 
 import enum
@@ -39,8 +39,12 @@ class MeetingChunk(Base):
         nullable=False,
         server_default=EmbeddingStatus.PENDING.value,
     )
+    # Semantic embedding vector (384-dimensional from E5-small-v2)
+    # Stored as Supabase vector type, retrieved as list[float]
+    embedding = Column(JSON, nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     # Relationship back to Meeting
     meeting = relationship("Meeting", back_populates="meeting_chunks")
