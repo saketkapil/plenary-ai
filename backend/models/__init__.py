@@ -22,15 +22,14 @@ from backend.models.processing_log import ProcessingLog, LogLevel
 from backend.services.agents.memory import AgentOutputCache
 
 # Phase 5: Platform models
-# TODO: Create platform.py with these models
-# from backend.models.platform import (
-#     ProcessingMetrics,
-#     TokenUsage,
-#     AICost,
-#     GuardrailEvent,
-#     ModelRoutingLog,
-#     AIConfig,
-# )
+from backend.models.platform import (
+    ProcessingMetrics,
+    TokenUsage,
+    AICost,
+    GuardrailEvent,
+    ModelRoutingLog,
+    AIConfig,
+)
 
 __all__ = [
     "User",
@@ -48,11 +47,11 @@ __all__ = [
     "ProcessingLog",
     "LogLevel",
     "AgentOutputCache",
-    # Phase 5 (commented out - models not yet created)
-    # "ProcessingMetrics",
-    # "TokenUsage",
-    # "AICost",
-    # "GuardrailEvent",
-    # "ModelRoutingLog",
-    # "AIConfig",
+    # Phase 5
+    "ProcessingMetrics",
+    "TokenUsage",
+    "AICost",
+    "GuardrailEvent",
+    "ModelRoutingLog",
+    "AIConfig",
 ]
