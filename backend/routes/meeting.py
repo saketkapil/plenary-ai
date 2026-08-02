@@ -752,3 +752,131 @@ async def trigger_meeting_intelligence(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Meeting intelligence failed: {str(exc)}",
         )
+@router.post("/{meeting_id}/qa",
+    response_model=MeetingIntelligenceResult,
+    status_code=status.HTTP_200_OK,
+)
+async def ask_meeting_question(
+    meeting_id: int,
+    question: str = Query(..., description="The question to ask about the meeting"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Ask a question about a meeting using RAG retrieval.
+    
+    Retrieves relevant transcript chunks via vector similarity search,
+    then calls the QA agent to generate an answer with citations.
+    
+    Args:
+        meeting_id: The meeting to query
+        question: The question to ask about the meeting
+        db: Async database session
+        current_user: Currently authenticated user
+
+    Returns:
+        MeetingIntelligenceResult with QA output (answer + citations)
+        
+    Raises:
+        404: If meeting not found
+        403: If user doesn't own the meeting
+        409: If meeting processing is not complete
+        400: If no transcript or embeddings available
+    """
+    from sqlalchemy import select
+    from backend.database.database import SessionLocal
+    from backend.models.meeting import Meeting
+    from backend.models.meeting_chunk import MeetingChunk
+    from backend.services.agents.orchestrator import run_meeting_intelligence
+    from backend.services.agents.schemas import AgentCapability
+    
+    # Verify meeting ownership and processing status
+    stmt = select(Meeting).filter(Meeting.id == meeting_id)
+    result = await db_execute(db, stmt)
+    meeting = result.scalar_one_or_none()
+    
+    if not meeting:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Meeting {meeting_id} not found",
+        )
+    
+    if meeting.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to access this meeting",
+        )
+    
+    # Check meeting processing status
+    if meeting.status not in (
+        MeetingStatus.COMPLETED.value,
+        MeetingStatus.SUMMARY_READY.value,
+        MeetingStatus.EMBEDDING_COMPLETE.value,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Meeting processing is not complete yet. "
+                f"Current status: {meeting.status}."
+            ),
+        )
+    
+    # Verify embeddings exist
+    chunks_stmt = select(MeetingChunk).filter(
+        MeetingChunk.meeting_id == meeting_id,
+        MeetingChunk.embedding.isnot(None)
+    )
+    chunks_result = await db_execute(db, chunks_stmt)
+    chunks = chunks_result.scalars().all()
+    
+    if not chunks:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Meeting has no embeddings yet. "
+                "Embeddings must be generated before Q&A is available."
+            ),
+        )
+    
+    # Load chunks for context (will be used by QA agent)
+    chunks_list = []
+    for chunk in chunks:
+        chunks_list.append({
+            "chunk_id": chunk.id,
+            "text": chunk.text,
+            "speaker": chunk.speaker,
+            "start_time": chunk.start_time,
+            "end_time": chunk.end_time,
+        })
+    
+    try:
+        sync_db = SessionLocal()
+        try:
+            result = run_meeting_intelligence(
+                meeting_id=meeting_id,
+                requested_caps=[AgentCapability.QA],
+                db=sync_db,
+                user_query=question,
+                session_id=f"qa_{current_user.id}_{meeting_id}",
+                user_id=current_user.id,
+                transcript_chunks=chunks_list,
+                use_cache=True,
+            )
+        finally:
+            sync_db.close()
+        
+        logger.info(
+            f"User {current_user.id} asked question about meeting {meeting_id}: {question[:50]}..."
+        )
+        
+        return result
+        
+    except Exception as exc:
+        logger.error(
+            f"Error running Q&A for meeting {meeting_id}: {exc}",
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Q&A failed: {str(exc)}",
+        )
