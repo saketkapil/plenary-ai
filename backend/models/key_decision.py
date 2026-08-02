@@ -18,6 +18,7 @@ class KeyDecision(Base):
     meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=False)
     
     decision = Column(Text, nullable=False)
+    confidence = Column(Float, nullable=True)  # Phase 5 Stage 1 gap-fix
     speaker = Column(String(255), nullable=True)
     timestamp = Column(Float, nullable=True)  # position in meeting (seconds)
     

@@ -44,6 +44,9 @@ from backend.models.key_decision import KeyDecision
 from backend.models.meeting_question import MeetingQuestion
 from backend.models.meeting_chunk import MeetingChunk
 from backend.models.user import User
+from backend.middleware.rate_limit import limiter
+from backend.tasks import process_meeting  # Celery task — must be imported here
+
 from backend.schemas.processing import (
     ActionItemsListResponse,
     ChunksListResponse,
@@ -57,7 +60,6 @@ from backend.schemas.processing import (
     SummaryListResponse,
     TranscriptListResponse,
 )
-from backend.tasks import process_meeting  # noqa: E402 — after model imports
 
 router = APIRouter(prefix="/meetings", tags=["Processing"])
 logger = logging.getLogger(__name__)

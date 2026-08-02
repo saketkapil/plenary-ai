@@ -22,7 +22,7 @@ from fastapi import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from backend.database.database import get_db, db_execute, db_commit, db_refresh
 from backend.models.meeting import Meeting, MeetingStatus
@@ -43,8 +43,17 @@ from backend.services import storage_service
 from backend.config import settings
 from backend.services.agents.schemas import AgentCapability, MeetingIntelligenceResult
 
+from backend.middleware.rate_limit import limiter
+
 router = APIRouter(prefix="/meetings", tags=["Meetings"])
 logger = logging.getLogger(__name__)
+
+
+def async_rate_limit(limit: str):
+    """Decorator wrapper for slowapi to work with async functions."""
+    def decorator(func):
+        return limiter.limit(limit)(func)
+    return decorator
 
 
 # ============================================================================
@@ -69,12 +78,11 @@ class IntelligenceRequest(BaseModel):
 class IntelligenceResponse(BaseModel):
     """Response from meeting intelligence analysis."""
 
+    model_config = ConfigDict(from_attributes=True)
+
     meeting_id: int
     user_id: int
     result: MeetingIntelligenceResult
-
-    class Config:
-        from_attributes = True
 
 
 async def _get_owned_meeting_or_404(
@@ -213,6 +221,9 @@ async def update_meeting(
     return meeting
 
 
+from backend.middleware.rate_limit import limiter
+
+
 @router.post(
     "/{meeting_id}/upload",
     response_model=MeetingUploadResponse,
@@ -245,6 +256,9 @@ async def upload_meeting(
             detail="Meeting already has a file. Delete the existing file first or create a new meeting.",
         )
 
+    from backend.utils.events import publish_processing_event
+    publish_processing_event(meeting_id, "UPLOAD_STARTED", 0)
+
     updated_meeting = await upload_meeting_file(
         meeting=meeting,
         file=file,
@@ -255,6 +269,8 @@ async def upload_meeting(
     # The client gets 200 instantly while transcription/diarization/embedding
     # run in the background. Poll GET /meetings/{id} for progress.
     from backend.tasks import process_meeting as _process_meeting_task
+    from backend.utils.events import publish_processing_event
+    publish_processing_event(updated_meeting.id, "UPLOAD_FINISHED", 0)
     _process_meeting_task.delay(updated_meeting.id)
 
     logger.info(

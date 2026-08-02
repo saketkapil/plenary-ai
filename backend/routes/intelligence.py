@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from backend.database.database import get_db
 from backend.services.agents.orchestrator import run_meeting_intelligence
 from backend.services.agents.schemas import AgentCapability, MeetingIntelligenceResult
 from backend.models.meeting import Meeting
+from backend.models.processing_log import ProcessingLog
 
 router = APIRouter(prefix="/meetings", tags=["intelligence"])
 

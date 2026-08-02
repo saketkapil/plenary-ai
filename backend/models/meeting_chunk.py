@@ -34,6 +34,7 @@ class MeetingChunk(Base):
     
     chunk_index = Column(Integer, nullable=False)
     text = Column(Text, nullable=False)
+    token_count = Column(Integer, nullable=True)   # Phase 5 Stage 1 gap-fix
     speaker = Column(String(255), nullable=True)
     start_time = Column(Float, nullable=True)
     end_time = Column(Float, nullable=True)
