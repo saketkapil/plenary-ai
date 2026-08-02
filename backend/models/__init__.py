@@ -21,6 +21,16 @@ from backend.models.processing_log import ProcessingLog, LogLevel
 # Phase 4: Agent output cache (for meeting memory tier 2)
 from backend.services.agents.memory import AgentOutputCache
 
+# Phase 5: Platform models
+from backend.models.platform import (
+    ProcessingMetrics,
+    TokenUsage,
+    AICost,
+    GuardrailEvent,
+    ModelRoutingLog,
+    AIConfig,
+)
+
 __all__ = [
     "User",
     "Meeting",
@@ -37,4 +47,11 @@ __all__ = [
     "ProcessingLog",
     "LogLevel",
     "AgentOutputCache",
+    # Phase 5
+    "ProcessingMetrics",
+    "TokenUsage",
+    "AICost",
+    "GuardrailEvent",
+    "ModelRoutingLog",
+    "AIConfig",
 ]

@@ -41,6 +41,8 @@ from backend.services.chat.chat_service import ChatService
 router = APIRouter(prefix="/meetings", tags=["Chat"])
 logger = logging.getLogger(__name__)
 
+from backend.middleware.rate_limit import limiter
+
 # Module-level singleton — reuses the loaded embedding model across requests
 _chat_service: ChatService | None = None
 

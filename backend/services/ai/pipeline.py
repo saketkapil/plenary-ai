@@ -189,6 +189,8 @@ class MeetingProcessingPipeline:
             )
 
             # ── 1. Download + preprocessing ───────────────────────────
+            from backend.utils.events import publish_processing_event
+            publish_processing_event(meeting_id, "PROCESSING", 5)
             self._update_status(
                 meeting,
                 db,
@@ -212,6 +214,7 @@ class MeetingProcessingPipeline:
                     duration_seconds=0.0,
                 )
             else:
+                publish_processing_event(meeting_id, "TRANSCRIBING", 20)
                 self._log(db, meeting_id, "transcription", "Transcribing audio with Whisper"); db.commit()
                 transcription_result = self._stage_transcribe(
                     preprocessing_result, ws.path
@@ -224,6 +227,7 @@ class MeetingProcessingPipeline:
                 from backend.services.ai.models import DiarizationResult
                 diarization_result = DiarizationResult(segments=[], num_speakers=1)
             else:
+                publish_processing_event(meeting_id, "DIARIZING", 45)
                 self._log(db, meeting_id, "diarization", "Running speaker diarization"); db.commit()
                 diarization_result = self._stage_diarize(
                     preprocessing_result.processed_path
@@ -234,6 +238,7 @@ class MeetingProcessingPipeline:
             self._update_status(meeting, db, status=MeetingStatus.DIARIZED, progress=65)
 
             # ── 4. OCR ────────────────────────────────────────────────
+            publish_processing_event(meeting_id, "OCR", 65)
             self._log(db, meeting_id, "ocr", "Running OCR on video frames"); db.commit()
             ocr_result = self._stage_ocr(source_path, ws.subdir("ocr"))
             self._log(db, meeting_id, "ocr",
@@ -276,6 +281,7 @@ class MeetingProcessingPipeline:
             self._update_status(meeting, db, progress=85)
 
             # ── 6b. Generate summary + insights (Groq) ────────────────
+            publish_processing_event(meeting_id, "LLM", 86)
             self._log(db, meeting_id, "summarise", "Generating summary and insights via Groq"); db.commit()
             self._stage_summarise(
                 meeting_id=meeting_id,
@@ -284,6 +290,7 @@ class MeetingProcessingPipeline:
             )
 
             # ── 7. Semantic chunking → save to meeting_chunks ─────────
+            publish_processing_event(meeting_id, "CHUNKING", 88)
             self._log(db, meeting_id, "chunking", "Chunking transcript for vector search"); db.commit()
             chunk_records = self._stage_chunk(
                 meeting_id=meeting_id,
@@ -294,6 +301,7 @@ class MeetingProcessingPipeline:
             self._update_status(meeting, db, progress=90)
 
             # ── 8. Generate + store embeddings ────────────────────────
+            publish_processing_event(meeting_id, "EMBEDDING", 90)
             self._log(db, meeting_id, "embeddings", f"Generating embeddings for {len(chunk_records)} chunks"); db.commit()
             self._stage_embed(
                 meeting_id=meeting_id,
@@ -303,6 +311,7 @@ class MeetingProcessingPipeline:
             self._log(db, meeting_id, "embeddings", "Embeddings complete"); db.commit()
 
             # ── 9. Final status ───────────────────────────────────────
+            publish_processing_event(meeting_id, "COMPLETED", 100)
             self._update_status(
                 meeting,
                 db,

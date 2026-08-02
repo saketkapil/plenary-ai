@@ -19,6 +19,7 @@ class MeetingQuestion(Base):
     
     question = Column(Text, nullable=False)
     answer = Column(Text, nullable=True)
+    citations = Column(Text, nullable=True)  # JSON blob — Phase 5 Stage 1 gap-fix
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

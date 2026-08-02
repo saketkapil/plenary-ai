@@ -47,7 +47,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from sqlalchemy import Column, DateTime, Integer, String, Text, func
+from sqlalchemy import Column, Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Session
 
 from backend.database.database import Base
@@ -72,6 +72,8 @@ class AgentOutputCache(Base):
     """
     Stores serialised agent outputs keyed by (meeting_id, capability).
     One row per agent per meeting — upserted on each successful run.
+
+    Phase 5 Backend Support 1: extended with cache_hit, cache_key, cache_expiry.
     """
     __tablename__ = "agent_output_cache"
 
@@ -80,6 +82,10 @@ class AgentOutputCache(Base):
     capability  = Column(String(50), nullable=False)   # AgentCapability value
     output_json = Column(Text, nullable=False)
     schema_ver  = Column(String(10), nullable=False, default="1.0")
+    # Phase 5 BS1: cache metadata columns
+    cache_hit   = Column(Boolean, nullable=False, default=False, server_default="false")
+    cache_key   = Column(String(512), nullable=True)
+    cache_expiry = Column(DateTime(timezone=True), nullable=True)
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
     updated_at  = Column(
         DateTime(timezone=True),
