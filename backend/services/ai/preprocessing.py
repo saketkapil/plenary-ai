@@ -33,7 +33,7 @@ from backend.services.ai.utils import get_ffmpeg_path, seconds_to_hhmmss, timed_
 logger = logging.getLogger(__name__)
 
 # Supported source extensions
-SUPPORTED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".mp4", ".mov", ".webm", ".ogg"}
+SUPPORTED_EXTENSIONS = {".mp3", ".wav", ".m4a", ".mp4", ".mov", ".webm", ".ogg", ".pdf"}
 
 
 class AudioPreprocessingError(Exception):
@@ -75,7 +75,9 @@ class AudioPreprocessor:
         overlap_seconds: int = 0,
     ) -> None:
         self.sample_rate = sample_rate or settings.AUDIO_SAMPLE_RATE
-        self.max_segment_seconds = max_segment_seconds or settings.MAX_SEGMENT_LENGTH_SECONDS
+        self.max_segment_seconds = (
+            max_segment_seconds or settings.MAX_SEGMENT_LENGTH_SECONDS
+        )
         self.overlap_seconds = overlap_seconds or settings.SEGMENT_OVERLAP_SECONDS
         self._ffmpeg = get_ffmpeg_path()
 
@@ -119,6 +121,19 @@ class AudioPreprocessor:
             self._validate_input(input_path)
             self._log_input_file(input_path)
 
+            # PDF files are documents, not audio/video
+            # Skip all audio preprocessing and return minimal valid result
+            # OCR will handle text extraction from PDF pages separately
+            if input_path.suffix.lower() == ".pdf":
+                return PreprocessingResult(
+                    original_path=str(input_path),
+                    processed_path=str(input_path),  # Return original PDF path
+                    segments=[],
+                    duration_seconds=0.0,
+                    sample_rate=0,
+                    channels=0,
+                )
+
             # Ensure work_dir exists before any FFmpeg call writes into it
             work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -154,7 +169,9 @@ class AudioPreprocessor:
             logger.info(
                 "✓ Preprocessing complete — duration=%.1fs, segments=%d, "
                 "processed_path=%s",
-                duration, len(segments), denoised_wav,
+                duration,
+                len(segments),
+                denoised_wav,
             )
 
             return PreprocessingResult(
@@ -181,7 +198,10 @@ class AudioPreprocessor:
                 "  path=%s\n"
                 "  exists=%s\n"
                 "  size=%.2f MB (%d bytes)",
-                path.absolute(), path.exists(), size_mb, stat.st_size,
+                path.absolute(),
+                path.exists(),
+                size_mb,
+                stat.st_size,
             )
         except Exception as e:
             logger.warning("Could not stat input file: %s", e)
@@ -199,7 +219,7 @@ class AudioPreprocessor:
     def _validate_wav(self, wav_path: Path, stage: str = "unknown") -> None:
         """
         Comprehensive validation of a WAV file at any stage.
-        
+
         Checks:
         - File exists
         - File size > 0
@@ -208,7 +228,7 @@ class AudioPreprocessor:
         - Waveform has valid shape
         - No NaN or Inf values in samples
         - RMS energy is reasonable (not completely silent)
-        
+
         Raises AudioPreprocessingError if any check fails.
         """
         if not wav_path.exists():
@@ -225,6 +245,7 @@ class AudioPreprocessor:
         # Probe metadata
         try:
             import soundfile as sf  # type: ignore
+
             info = sf.info(str(wav_path))
             duration = float(info.duration)
             frames = int(info.frames)
@@ -267,7 +288,7 @@ class AudioPreprocessor:
                 )
 
             # Compute statistics
-            rms = np.sqrt(np.mean(waveform ** 2)) if waveform.size > 0 else 0.0
+            rms = np.sqrt(np.mean(waveform**2)) if waveform.size > 0 else 0.0
             min_val = float(np.min(waveform)) if waveform.size > 0 else 0.0
             max_val = float(np.max(waveform)) if waveform.size > 0 else 0.0
 
@@ -290,9 +311,16 @@ class AudioPreprocessor:
                 "  size=%.2f MB\n"
                 "  RMS=%.6f\n"
                 "  min=%.6f, max=%.6f",
-                stage, duration, frames, samplerate, channels,
-                waveform_shape, stat.st_size / (1024 * 1024),
-                rms, min_val, max_val,
+                stage,
+                duration,
+                frames,
+                samplerate,
+                channels,
+                waveform_shape,
+                stat.st_size / (1024 * 1024),
+                rms,
+                min_val,
+                max_val,
             )
 
         except AudioPreprocessingError:
@@ -300,7 +328,8 @@ class AudioPreprocessor:
         except ImportError:
             logger.warning(
                 "[%s] soundfile not available — skipping detailed waveform validation "
-                "(checking file size only)", stage
+                "(checking file size only)",
+                stage,
             )
         except Exception as e:
             raise AudioPreprocessingError(
@@ -318,12 +347,16 @@ class AudioPreprocessor:
         """
         cmd = [
             self._ffmpeg,
-            "-y",                        # overwrite output
-            "-i", str(src),              # input file
-            "-vn",                       # no video stream
-            "-acodec", "pcm_s16le",      # PCM 16-bit little-endian
-            "-ar", str(self.sample_rate),# sample rate
-            "-ac", "1",                  # mono
+            "-y",  # overwrite output
+            "-i",
+            str(src),  # input file
+            "-vn",  # no video stream
+            "-acodec",
+            "pcm_s16le",  # PCM 16-bit little-endian
+            "-ar",
+            str(self.sample_rate),  # sample rate
+            "-ac",
+            "1",  # mono
             str(dst),
         ]
         self._run_ffmpeg(cmd, stage="convert_to_wav")
@@ -347,12 +380,18 @@ class AudioPreprocessor:
         Whisper handles silence internally and does not require pre-trimming.
         """
         cmd = [
-            self._ffmpeg, "-y",
-            "-i", str(src),
-            "-af", "loudnorm=I=-23:TP=-1.5:LRA=11:linear=true",
-            "-acodec", "pcm_s16le",
-            "-ar", str(self.sample_rate),
-            "-ac", "1",
+            self._ffmpeg,
+            "-y",
+            "-i",
+            str(src),
+            "-af",
+            "loudnorm=I=-23:TP=-1.5:LRA=11:linear=true",
+            "-acodec",
+            "pcm_s16le",
+            "-ar",
+            str(self.sample_rate),
+            "-ac",
+            "1",
             str(dst),
         ]
         self._run_ffmpeg(cmd, stage="normalise")
@@ -365,7 +404,7 @@ class AudioPreprocessor:
     def _denoise(self, src: Path, dst: Path) -> None:
         """
         Apply noisereduce spectral subtraction with robust validation.
-        
+
         Strategy:
         1. Load normalized audio
         2. Extract noise profile from first 0.5s
@@ -376,11 +415,11 @@ class AudioPreprocessor:
            - Check output duration matches input
         5. If validation fails, skip denoising and use normalized audio as-is
         6. Never produce an empty WAV file
-        
+
         Logs: input frames, output frames, any skipped stages, final result.
         """
         import shutil
-        
+
         try:
             import soundfile as sf  # type: ignore
             import noisereduce as nr  # type: ignore
@@ -392,7 +431,9 @@ class AudioPreprocessor:
 
             logger.info(
                 "[denoise] Input: frames=%d, duration=%.3fs, sr=%d Hz",
-                input_frames, input_duration, sr,
+                input_frames,
+                input_duration,
+                sr,
             )
 
             # Extract noise profile from first 0.5s
@@ -421,7 +462,8 @@ class AudioPreprocessor:
 
             logger.info(
                 "[denoise] After reduction: frames=%d, output_frames=%d",
-                input_frames, output_frames,
+                input_frames,
+                output_frames,
             )
 
             # Validate output
@@ -457,12 +499,16 @@ class AudioPreprocessor:
 
             # Check duration hasn't changed drastically
             output_duration = output_frames / sr
-            duration_change_pct = abs(output_duration - input_duration) / input_duration * 100
+            duration_change_pct = (
+                abs(output_duration - input_duration) / input_duration * 100
+            )
             if duration_change_pct > 5.0:  # Allow up to 5% change
                 logger.warning(
                     "[denoise] Duration changed by %.1f%% (input=%.3fs, output=%.3fs). "
                     "Possible corruption. Using normalized audio instead.",
-                    duration_change_pct, input_duration, output_duration,
+                    duration_change_pct,
+                    input_duration,
+                    output_duration,
                 )
                 shutil.copy2(src, dst)
                 return
@@ -471,7 +517,8 @@ class AudioPreprocessor:
             sf.write(str(dst), reduced, sr, subtype="PCM_16")
             logger.info(
                 "[denoise] ✓ Denoised audio written: %d frames at %d Hz",
-                output_frames, sr,
+                output_frames,
+                sr,
             )
 
         except ImportError as e:
@@ -480,6 +527,7 @@ class AudioPreprocessor:
                 e,
             )
             import shutil
+
             shutil.copy2(src, dst)
 
         except Exception as exc:
@@ -489,6 +537,7 @@ class AudioPreprocessor:
                 exc,
             )
             import shutil
+
             shutil.copy2(src, dst)
 
     # ------------------------------------------------------------------
@@ -498,12 +547,12 @@ class AudioPreprocessor:
     def _probe_duration(self, wav_path: Path) -> float:
         """
         Probe the final duration of the preprocessed audio with full diagnostics.
-        
+
         Returns
         -------
         float
             Duration in seconds
-            
+
         Raises
         ------
         AudioPreprocessingError
@@ -511,6 +560,7 @@ class AudioPreprocessor:
         """
         try:
             import soundfile as sf  # type: ignore
+
             info = sf.info(str(wav_path))
             duration = float(info.duration)
             frames = int(info.frames)
@@ -525,29 +575,33 @@ class AudioPreprocessor:
                 "  frames=%d\n"
                 "  samplerate=%d Hz\n"
                 "  file_size=%.2f MB (%d bytes)",
-                wav_path.name, duration, frames, samplerate,
-                stat.st_size / (1024 * 1024), stat.st_size,
+                wav_path.name,
+                duration,
+                frames,
+                samplerate,
+                stat.st_size / (1024 * 1024),
+                stat.st_size,
             )
 
             # Load waveform for detailed stats
             waveform, sr = sf.read(str(wav_path), dtype="float32")
-            rms = np.sqrt(np.mean(waveform ** 2)) if waveform.size > 0 else 0.0
+            rms = np.sqrt(np.mean(waveform**2)) if waveform.size > 0 else 0.0
             min_val = float(np.min(waveform)) if waveform.size > 0 else 0.0
             max_val = float(np.max(waveform)) if waveform.size > 0 else 0.0
 
             logger.info(
-                "Waveform:\n"
-                "  shape=%s\n"
-                "  RMS=%.6f\n"
-                "  min=%.6f\n"
-                "  max=%.6f",
-                waveform.shape, rms, min_val, max_val,
+                "Waveform:\n" "  shape=%s\n" "  RMS=%.6f\n" "  min=%.6f\n" "  max=%.6f",
+                waveform.shape,
+                rms,
+                min_val,
+                max_val,
             )
 
             if duration <= 0.0 or frames <= 0:
                 logger.error(
                     "✗ PREPROCESSING FAILED: duration=%.3fs, frames=%d",
-                    duration, frames,
+                    duration,
+                    frames,
                 )
                 raise AudioPreprocessingError(
                     f"Final audio has invalid duration ({duration}s) or frames ({frames}). "
@@ -565,16 +619,19 @@ class AudioPreprocessor:
         # ffprobe fallback
         try:
             from backend.services.ai.utils import get_ffprobe_path
+
             ffprobe = get_ffprobe_path()
             cmd = [
-                ffprobe, "-v", "error",
-                "-show_entries", "format=duration",
-                "-of", "default=noprint_wrappers=1:nokey=1",
+                ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
                 str(wav_path),
             ]
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, check=True
-            )
+            result = subprocess.run(cmd, capture_output=True, text=True, check=True)
             duration = float(result.stdout.strip())
             logger.info("[probe] ffprobe: duration=%.3fs", duration)
 
@@ -613,9 +670,7 @@ class AudioPreprocessor:
         if step <= 0:
             step = self.max_segment_seconds
 
-        starts = list(
-            np.arange(0, total_duration, step, dtype=float)
-        )
+        starts = list(np.arange(0, total_duration, step, dtype=float))
 
         audio_segments: List[AudioSegment] = []
 
@@ -625,13 +680,20 @@ class AudioPreprocessor:
             seg_path = segments_dir / f"segment_{idx:04d}.wav"
 
             cmd = [
-                self._ffmpeg, "-y",
-                "-i", str(wav_path),
-                "-ss", str(start),
-                "-t", str(seg_duration),
-                "-acodec", "pcm_s16le",
-                "-ar", str(self.sample_rate),
-                "-ac", "1",
+                self._ffmpeg,
+                "-y",
+                "-i",
+                str(wav_path),
+                "-ss",
+                str(start),
+                "-t",
+                str(seg_duration),
+                "-acodec",
+                "pcm_s16le",
+                "-ar",
+                str(self.sample_rate),
+                "-ac",
+                "1",
                 str(seg_path),
             ]
             self._run_ffmpeg(cmd, stage=f"segment_{idx}")
@@ -667,7 +729,7 @@ class AudioPreprocessor:
     def _run_ffmpeg(self, cmd: List[str], stage: str) -> None:
         """
         Execute an FFmpeg command and raise on failure.
-        
+
         Logs the full command and any stderr for debugging.
         """
         logger.debug("[%s] FFmpeg command: %s", stage, " ".join(cmd))
@@ -683,8 +745,9 @@ class AudioPreprocessor:
                 stderr_lines = result.stderr.split("\n")
                 logger.error(
                     "[%s] FFmpeg failed (exit %d):\n%s",
-                    stage, result.returncode,
-                    "\n".join(stderr_lines[-50:])  # Last 50 lines of stderr
+                    stage,
+                    result.returncode,
+                    "\n".join(stderr_lines[-50:]),  # Last 50 lines of stderr
                 )
                 raise AudioPreprocessingError(
                     f"FFmpeg failed at stage '{stage}' "

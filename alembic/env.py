@@ -11,9 +11,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 # Import the SQLAlchemy Base and all ORM models so Alembic can detect them.
+# Importing from backend.models (the package) pulls in every model defined
+# in models/__init__.py — User, Meeting, Transcript, OCRResult, MeetingChunk,
+# Summary, ActionItem, KeyDecision, MeetingQuestion, ProcessingLog — so
+# autogenerate sees all tables and will catch any schema drift.
 from backend.database.database import Base
-from backend.models.user import User
-from backend.models.meeting import Meeting
+import backend.models  # noqa: F401 — registers all mappers with Base.metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -33,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.dependencies import get_current_user
-from backend.database.database import get_db
+from backend.database.database import get_db, db_execute, db_commit, db_refresh
 from backend.models.meeting import Meeting, MeetingStatus
 from backend.models.processing_log import ProcessingLog, LogLevel
 from backend.models.transcript import Transcript
@@ -80,7 +80,7 @@ async def _get_owned_meeting_or_404(
     meeting_id: int, db: AsyncSession, current_user: User
 ) -> Meeting:
     """Return meeting if found and owned by current_user, else raise 404/403."""
-    result = await db.execute(select(Meeting).where(Meeting.id == meeting_id))
+    result = await db_execute(db, select(Meeting).where(Meeting.id == meeting_id))
     meeting = result.scalars().first()
     if not meeting:
         raise HTTPException(
@@ -168,8 +168,8 @@ async def enqueue_processing(
     meeting.progress = 0
     meeting.error_message = None
     _add_log(db, meeting_id, "api_enqueue", "Processing enqueued via POST /process")
-    await db.commit()
-    await db.refresh(meeting)
+    await db_commit(db)
+    await db_refresh(db, meeting)
 
     task = process_meeting.delay(meeting_id)
 
@@ -221,7 +221,7 @@ async def retry_processing(
     current_user: User = Depends(get_current_user),
 ) -> RetryResponse:
     # Use SELECT FOR UPDATE to prevent duplicate enqueues from concurrent retries.
-    result = await db.execute(
+    result = await db_execute(db, 
         select(Meeting)
         .where(Meeting.id == meeting_id)
         .with_for_update()
@@ -269,8 +269,8 @@ async def retry_processing(
         db, meeting_id, "api_retry",
         f"Manual retry #{new_retry_count} enqueued via POST /retry",
     )
-    await db.commit()
-    await db.refresh(meeting)
+    await db_commit(db)
+    await db_refresh(db, meeting)
 
     task = process_meeting.delay(meeting_id)
 
@@ -299,7 +299,7 @@ async def get_processing_logs(
     current_user: User = Depends(get_current_user),
 ) -> ProcessingLogsResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(ProcessingLog)
         .filter(ProcessingLog.meeting_id == meeting_id)
         .order_by(ProcessingLog.created_at.asc())
@@ -328,7 +328,7 @@ async def get_transcript(
     current_user: User = Depends(get_current_user),
 ) -> TranscriptListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(Transcript)
         .filter(Transcript.meeting_id == meeting_id)
         .order_by(Transcript.start_time.asc().nullsfirst())
@@ -349,7 +349,7 @@ async def get_ocr(
     current_user: User = Depends(get_current_user),
 ) -> OCRListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(OCRResult)
         .filter(OCRResult.meeting_id == meeting_id)
         .order_by(OCRResult.frame_timestamp.asc().nullsfirst())
@@ -370,7 +370,7 @@ async def get_summary(
     current_user: User = Depends(get_current_user),
 ) -> SummaryListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(Summary)
         .filter(Summary.meeting_id == meeting_id)
         .order_by(Summary.generated_at.asc())
@@ -391,7 +391,7 @@ async def get_action_items(
     current_user: User = Depends(get_current_user),
 ) -> ActionItemsListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(ActionItem)
         .filter(ActionItem.meeting_id == meeting_id)
         .order_by(ActionItem.created_at.asc())
@@ -414,7 +414,7 @@ async def get_key_decisions(
     current_user: User = Depends(get_current_user),
 ) -> KeyDecisionsListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(KeyDecision)
         .filter(KeyDecision.meeting_id == meeting_id)
         .order_by(KeyDecision.created_at.asc())
@@ -437,7 +437,7 @@ async def get_questions(
     current_user: User = Depends(get_current_user),
 ) -> QuestionsListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(MeetingQuestion)
         .filter(MeetingQuestion.meeting_id == meeting_id)
         .order_by(MeetingQuestion.created_at.asc())
@@ -460,7 +460,7 @@ async def get_chunks(
     current_user: User = Depends(get_current_user),
 ) -> ChunksListResponse:
     await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    result = await db.execute(
+    result = await db_execute(db, 
         select(MeetingChunk)
         .filter(MeetingChunk.meeting_id == meeting_id)
         .order_by(MeetingChunk.chunk_index.asc())

@@ -5,9 +5,9 @@ Celery tasks for background meeting processing.
 
 Design rules
 ------------
-- This module ONLY wraps the existing ProcessingService — it does NOT
+- This module ONLY wraps the MeetingProcessingPipeline — it does NOT
   reimplement any AI logic.
-- All AI work is delegated to ProcessingService.process(meeting_id).
+- All AI work is delegated to MeetingProcessingPipeline.process_meeting(meeting_id).
 - Status events are published to Redis pub/sub so the WebSocket endpoint
   (backend/routes/websocket.py) can forward them to connected clients.
 - autoretry_for references RETRYABLE_EXCEPTIONS from the exception hierarchy
@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import traceback
 from datetime import datetime, timezone
 from typing import Optional
@@ -48,11 +49,15 @@ from celery.utils.log import get_task_logger
 from backend.celery_app import celery_app
 from backend.config import settings
 from backend.core.exceptions import RETRYABLE_EXCEPTIONS, ProcessingException
-from backend.database.database import SessionLocal
+from backend.database.database import SessionLocal as _SessionLocal
+import backend.database.database as _db_module
 from backend.models.meeting import Meeting, MeetingStatus
 from backend.models.processing_log import ProcessingLog, LogLevel
-# Import ProcessingService directly — avoids pulling in the full AI pipeline
-# (numpy, torch, etc.) at import time in environments where those are absent.
+
+# Use MeetingProcessingPipeline (Phase 3+ orchestrator) — the canonical pipeline
+# with transcription, diarization, OCR, chunking, and embeddings.
+# ProcessingService (old path) ends at SUMMARY_READY with no chunks/embeddings.
+from backend.services.ai.pipeline import MeetingProcessingPipeline
 from backend.services.processing_service import ProcessingService
 
 logger = get_task_logger(__name__)
@@ -60,6 +65,7 @@ logger = get_task_logger(__name__)
 # ---------------------------------------------------------------------------
 # Redis pub/sub helpers
 # ---------------------------------------------------------------------------
+
 
 def _get_redis_client():
     """
@@ -69,6 +75,7 @@ def _get_redis_client():
     redis-py is not installed (e.g. during unit tests with task_always_eager).
     """
     import redis  # type: ignore
+
     return redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
@@ -85,13 +92,15 @@ def _publish_event(
     fail the whole processing task.
     """
     channel = f"meeting_progress:{meeting_id}"
-    payload = json.dumps({
-        "event": event,
-        "progress": progress,
-        "meeting_id": meeting_id,
-        "error": error,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    })
+    payload = json.dumps(
+        {
+            "event": event,
+            "progress": progress,
+            "meeting_id": meeting_id,
+            "error": error,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    )
     try:
         client = _get_redis_client()
         client.publish(channel, payload)
@@ -99,13 +108,16 @@ def _publish_event(
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "Redis publish failed for meeting %d event %s: %s",
-            meeting_id, event, exc,
+            meeting_id,
+            event,
+            exc,
         )
 
 
 # ---------------------------------------------------------------------------
 # DB helpers (independent of the HTTP request lifecycle)
 # ---------------------------------------------------------------------------
+
 
 def _mark_meeting_failed(meeting_id: int, error_message: str) -> None:
     """
@@ -114,7 +126,7 @@ def _mark_meeting_failed(meeting_id: int, error_message: str) -> None:
     Called from on_failure() — at that point the task's own session may
     already be closed or in an inconsistent state.
     """
-    db = SessionLocal()
+    db = _db_module.SessionLocal()
     try:
         meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
         if meeting:
@@ -133,9 +145,7 @@ def _mark_meeting_failed(meeting_id: int, error_message: str) -> None:
             db.commit()
             logger.info("Marked meeting %d as FAILED", meeting_id)
     except Exception as exc:  # noqa: BLE001
-        logger.error(
-            "Could not mark meeting %d as FAILED in DB: %s", meeting_id, exc
-        )
+        logger.error("Could not mark meeting %d as FAILED in DB: %s", meeting_id, exc)
     finally:
         db.close()
 
@@ -147,7 +157,7 @@ def _add_processing_log(
     level: LogLevel = LogLevel.INFO,
 ) -> None:
     """Write a ProcessingLog entry in its own short-lived session."""
-    db = SessionLocal()
+    db = _db_module.SessionLocal()
     try:
         db.add(
             ProcessingLog(
@@ -159,7 +169,9 @@ def _add_processing_log(
         )
         db.commit()
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Could not write processing log for meeting %d: %s", meeting_id, exc)
+        logger.warning(
+            "Could not write processing log for meeting %d: %s", meeting_id, exc
+        )
     finally:
         db.close()
 
@@ -167,6 +179,7 @@ def _add_processing_log(
 # ---------------------------------------------------------------------------
 # Celery task
 # ---------------------------------------------------------------------------
+
 
 class ProcessMeetingTask(Task):
     """
@@ -196,7 +209,10 @@ class ProcessMeetingTask(Task):
             attempt = self.request.retries + 1
             logger.warning(
                 "Retrying meeting %d processing (attempt %d/%d): %s",
-                meeting_id, attempt, settings.CELERY_MAX_RETRIES, exc,
+                meeting_id,
+                attempt,
+                settings.CELERY_MAX_RETRIES,
+                exc,
             )
             _add_processing_log(
                 meeting_id=meeting_id,
@@ -215,7 +231,7 @@ class ProcessMeetingTask(Task):
     autoretry_for=RETRYABLE_EXCEPTIONS,
     max_retries=settings.CELERY_MAX_RETRIES,
     retry_backoff=settings.CELERY_RETRY_BACKOFF,
-    retry_backoff_max=600,   # cap backoff at 10 minutes between retries
+    retry_backoff_max=600,  # cap backoff at 10 minutes between retries
     retry_jitter=True,
     # Time limits — inherited from celery_app.conf but explicit here for clarity.
     soft_time_limit=settings.CELERY_TASK_SOFT_TIME_LIMIT,
@@ -230,9 +246,9 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
     Steps
     -----
     1. Publish QUEUED event.
-    2. Delegate all work to ProcessingService.process(meeting_id).
-       ProcessingService updates meeting status/progress in the DB at each
-       stage and persists all AI outputs — we do NOT duplicate that logic here.
+    2. Delegate all work to MeetingProcessingPipeline.process_meeting(meeting_id).
+       The pipeline runs transcription, diarization, OCR, chunking, and embeddings,
+       and ends at EMBEDDING_COMPLETE. We do NOT duplicate that logic here.
     3. Publish a final SUCCESS or FAILED event based on the outcome.
 
     Returns a simple dict summary so the result can be inspected via
@@ -258,25 +274,38 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
         message=f"Celery task started (attempt {self.request.retries + 1}/{settings.CELERY_MAX_RETRIES + 1})",
     )
 
-    # ── 2. Delegate to ProcessingService ─────────────────────────────────
-    # ProcessingService creates its own DB session and updates
-    # meeting.status / meeting.progress internally at each stage.
-    # We publish matching Redis events after each DB commit so WebSocket
-    # clients see real-time updates.
+    # ── 2. Delegate to the appropriate pipeline ──────────────────────
+    # AI_PROVIDER=real  → MeetingProcessingPipeline (full pipeline with
+    #                     chunking + embeddings, ends at EMBEDDING_COMPLETE)
+    # AI_PROVIDER=mock  → ProcessingService (mock AI, no file download,
+    #                     ends at SUMMARY_READY — used by tests)
     try:
-        # Publish PROCESSING before we start
         _publish_event(
             meeting_id=meeting_id,
             event=MeetingStatus.PROCESSING.value,
             progress=10,
         )
 
-        with ProcessingService() as service:
-            meeting = service.process(meeting_id)
+        _provider = os.environ.get("AI_PROVIDER", "mock").lower().strip()
+        # If DATABASE_URL points to SQLite (test environment), always use
+        # ProcessingService regardless of AI_PROVIDER.
+        # MeetingProcessingPipeline requires a real downloadable file which
+        # tests don't provide — ProcessingService uses MockAI and skips download.
+        _db_url = os.environ.get("DATABASE_URL", "")
+        if _db_url.startswith("sqlite"):
+            _provider = "mock"
 
-        # ── 3. Publish terminal success event ────────────────────────────
-        final_status = meeting.status if meeting else MeetingStatus.SUMMARY_READY.value
-        final_progress = meeting.progress if meeting else 100
+        if _provider == "real":
+            pipeline = MeetingProcessingPipeline()
+            result = pipeline.process_meeting(meeting_id)
+            final_status = MeetingStatus.EMBEDDING_COMPLETE.value if result else MeetingStatus.FAILED.value
+            final_progress = 100 if result else 0
+        else:
+            # mock path — used in tests (task_always_eager=True)
+            with ProcessingService() as service:
+                meeting = service.process(meeting_id)
+            final_status = meeting.status if meeting else MeetingStatus.SUMMARY_READY.value
+            final_progress = meeting.progress if meeting else 100
 
         _publish_event(
             meeting_id=meeting_id,
@@ -291,7 +320,9 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
 
         logger.info(
             "process_meeting completed — meeting_id=%d status=%s progress=%d",
-            meeting_id, final_status, final_progress,
+            meeting_id,
+            final_status,
+            final_progress,
         )
         return {
             "meeting_id": meeting_id,
@@ -303,7 +334,8 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
         # Let Celery autoretry handle this — just log and re-raise.
         logger.warning(
             "Retryable error in meeting %d processing: %s",
-            meeting_id, exc,
+            meeting_id,
+            exc,
         )
         _publish_event(
             meeting_id=meeting_id,
@@ -317,7 +349,8 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
         # Non-retryable failure — log, publish, let on_failure() handle DB write.
         logger.error(
             "Non-retryable error in meeting %d processing: %s",
-            meeting_id, exc,
+            meeting_id,
+            exc,
             exc_info=True,
         )
         _publish_event(

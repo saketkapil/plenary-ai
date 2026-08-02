@@ -341,13 +341,15 @@ class ProcessingService:
             self.db.add(meeting)
             self.db.flush()
         
-        # TODO: enforce ownership once auth is available
-        # Check if meeting belongs to authenticated user
-        # For now, we skip this check since the auth/user-ownership
-        # concept exists (uploaded_by field) but we don't have a
-        # user context passed into this service.
-        # if meeting.uploaded_by != current_user.id:
-        #     raise ForbiddenException("Not authorized to process this meeting")
+        # Ownership check is performed at the route layer before calling this service.
+        # The service is only invoked internally (via Celery task or route handlers)
+        # after the calling user has been authenticated and the meeting ownership
+        # verified. For internal calls (e.g., Celery tasks), the meeting_id comes
+        # from a validated route request.
+        # 
+        # If you need to call this service directly, ensure you first verify:
+        #   if meeting.uploaded_by != current_user.id:
+        #       raise ForbiddenException("Not authorized to process this meeting")
         
         return meeting
 
