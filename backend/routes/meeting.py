@@ -37,6 +37,8 @@ from backend.schemas.meeting import (
     SignedUrlResponse,
     PipelineResultResponse,
 )
+from backend.schemas.meeting_chunk import MeetingChunkResponse
+from backend.schemas.processing import ChunksListResponse
 from backend.auth.dependencies import get_current_user
 from backend.services.meeting_service import upload_meeting_file
 from backend.services import storage_service
@@ -585,8 +587,83 @@ async def delete_meeting(
     return None
 
 
-@router.post(
-    "/{meeting_id}/intelligence",
+@router.get(
+    "/{meeting_id}/chunks",
+    response_model=ChunksListResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_meeting_chunks(
+    meeting_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get all chunks for a meeting, including semantic embeddings.
+    
+    Returns chunks with their full metadata, including:
+    - Text content
+    - Speaker information
+    - Time boundaries
+    - Embedding status
+    - 384-dimensional semantic embedding vectors (if available)
+    
+    Chunks are ordered by chunk_index (chronological order).
+    
+    Raises:
+        404: If meeting not found
+        403: If user doesn't own the meeting
+    """
+    import json as _json
+    from backend.models.meeting_chunk import MeetingChunk
+    from backend.schemas.meeting_chunk import MeetingChunkResponse
+    
+    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
+
+    result = await db_execute(
+        db,
+        select(MeetingChunk)
+        .filter(MeetingChunk.meeting_id == meeting_id)
+        .order_by(MeetingChunk.chunk_index.asc()),
+    )
+    chunks = result.scalars().all()
+    
+    logger.info(
+        f"User {current_user.id} retrieved {len(chunks)} chunks for meeting {meeting_id}"
+    )
+    
+    def parse_embedding(embedding_value):
+        """Parse embedding from JSON string or list."""
+        if embedding_value is None:
+            return None
+        if isinstance(embedding_value, list):
+            return embedding_value
+        if isinstance(embedding_value, str):
+            try:
+                return _json.loads(embedding_value)
+            except _json.JSONDecodeError:
+                return None
+        return None
+
+    chunk_items = [
+        MeetingChunkResponse(
+            id=chunk.id,
+            meeting_id=chunk.meeting_id,
+            chunk_index=chunk.chunk_index,
+            text=chunk.text,
+            speaker=chunk.speaker,
+            start_time=chunk.start_time,
+            end_time=chunk.end_time,
+            embedding_status=chunk.embedding_status,
+            embedding=parse_embedding(chunk.embedding),
+            created_at=chunk.created_at,
+        )
+        for chunk in chunks
+    ]
+
+    return ChunksListResponse(meeting_id=meeting_id, chunks=chunk_items, total=len(chunk_items))
+
+
+@router.post("/{meeting_id}/intelligence",
     response_model=IntelligenceResponse,
     status_code=status.HTTP_200_OK,
 )
@@ -690,4 +767,132 @@ async def trigger_meeting_intelligence(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Meeting intelligence failed: {str(exc)}",
+        )
+@router.post("/{meeting_id}/qa",
+    response_model=MeetingIntelligenceResult,
+    status_code=status.HTTP_200_OK,
+)
+async def ask_meeting_question(
+    meeting_id: int,
+    question: str = Query(..., description="The question to ask about the meeting"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Ask a question about a meeting using RAG retrieval.
+    
+    Retrieves relevant transcript chunks via vector similarity search,
+    then calls the QA agent to generate an answer with citations.
+    
+    Args:
+        meeting_id: The meeting to query
+        question: The question to ask about the meeting
+        db: Async database session
+        current_user: Currently authenticated user
+
+    Returns:
+        MeetingIntelligenceResult with QA output (answer + citations)
+        
+    Raises:
+        404: If meeting not found
+        403: If user doesn't own the meeting
+        409: If meeting processing is not complete
+        400: If no transcript or embeddings available
+    """
+    from sqlalchemy import select
+    from backend.database.database import SessionLocal
+    from backend.models.meeting import Meeting
+    from backend.models.meeting_chunk import MeetingChunk
+    from backend.services.agents.orchestrator import run_meeting_intelligence
+    from backend.services.agents.schemas import AgentCapability
+    
+    # Verify meeting ownership and processing status
+    stmt = select(Meeting).filter(Meeting.id == meeting_id)
+    result = await db_execute(db, stmt)
+    meeting = result.scalar_one_or_none()
+    
+    if not meeting:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Meeting {meeting_id} not found",
+        )
+    
+    if meeting.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to access this meeting",
+        )
+    
+    # Check meeting processing status
+    if meeting.status not in (
+        MeetingStatus.COMPLETED.value,
+        MeetingStatus.SUMMARY_READY.value,
+        MeetingStatus.EMBEDDING_COMPLETE.value,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Meeting processing is not complete yet. "
+                f"Current status: {meeting.status}."
+            ),
+        )
+    
+    # Verify embeddings exist
+    chunks_stmt = select(MeetingChunk).filter(
+        MeetingChunk.meeting_id == meeting_id,
+        MeetingChunk.embedding.isnot(None)
+    )
+    chunks_result = await db_execute(db, chunks_stmt)
+    chunks = chunks_result.scalars().all()
+    
+    if not chunks:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Meeting has no embeddings yet. "
+                "Embeddings must be generated before Q&A is available."
+            ),
+        )
+    
+    # Load chunks for context (will be used by QA agent)
+    chunks_list = []
+    for chunk in chunks:
+        chunks_list.append({
+            "chunk_id": chunk.id,
+            "text": chunk.text,
+            "speaker": chunk.speaker,
+            "start_time": chunk.start_time,
+            "end_time": chunk.end_time,
+        })
+    
+    try:
+        sync_db = SessionLocal()
+        try:
+            result = run_meeting_intelligence(
+                meeting_id=meeting_id,
+                requested_caps=[AgentCapability.QA],
+                db=sync_db,
+                user_query=question,
+                session_id=f"qa_{current_user.id}_{meeting_id}",
+                user_id=current_user.id,
+                transcript_chunks=chunks_list,
+                use_cache=True,
+            )
+        finally:
+            sync_db.close()
+        
+        logger.info(
+            f"User {current_user.id} asked question about meeting {meeting_id}: {question[:50]}..."
+        )
+        
+        return result
+        
+    except Exception as exc:
+        logger.error(
+            f"Error running Q&A for meeting {meeting_id}: {exc}",
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Q&A failed: {str(exc)}",
         )

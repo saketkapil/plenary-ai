@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 from functools import lru_cache
+from typing import Optional
 
 from langchain_groq import ChatGroq  # type: ignore
 
@@ -31,6 +32,34 @@ _DEFAULT_MODEL     = "llama-3.3-70b-versatile"
 _FAST_MODEL        = "llama-3.1-8b-instant"
 _DEFAULT_TEMP      = 0.1   # low temp → deterministic structured output
 _SUPERVISOR_TEMP   = 0.0   # classification needs max determinism
+
+
+# ---------------------------------------------------------------------------
+# Cost tracking integration (Phase 6)
+# ---------------------------------------------------------------------------
+
+def _track_cost(
+    model:     str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    meeting_id: Optional[int] = None,
+    agent: Optional[str] = None,
+) -> None:
+    """
+    Record Groq API cost for a single call.
+    Falls back gracefully if cost tracker not available.
+    """
+    try:
+        from backend.services.agents.optimization.cost_tracker import cost_tracker
+        cost_tracker.record(
+            meeting_id=meeting_id or 0,
+            agent=agent or "unknown",
+            model=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+        )
+    except Exception as exc:
+        logger.debug("Cost tracking skipped: %s", exc)
 
 
 @lru_cache(maxsize=4)

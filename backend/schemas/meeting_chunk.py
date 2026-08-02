@@ -47,7 +47,14 @@ class MeetingChunkResponse(BaseModel):
     meeting_id: int
     chunk_index: int
     text: str
+    speaker: Optional[str] = Field(None, description="Dominant speaker for the chunk")
+    start_time: Optional[float] = Field(None, description="Start time in seconds")
+    end_time: Optional[float] = Field(None, description="End time in seconds")
     embedding_status: EmbeddingStatus
+    embedding: Optional[list[float]] = Field(
+        None,
+        description="384-dimensional semantic embedding vector (from E5-small-v2)"
+    )
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

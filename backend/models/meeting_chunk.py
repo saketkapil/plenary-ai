@@ -3,10 +3,8 @@ models/meeting_chunk.py
 
 Text chunks prepared for embedding.
 Each meeting is split into many chunks.
+Chunks store semantic embeddings (384-dim vectors from E5-small-v2).
 Embedding vectors are stored using pgvector extension (vector(384)).
-
-The embedding column is added by migration b1c2d3e4f5a6_add_pgvector_embedding_to_chunks.py.
-The ORM model declares it using pgvector.sqlalchemy.Vector(384) to match the DB schema.
 """
 
 import enum
@@ -40,9 +38,8 @@ class MeetingChunk(Base):
     end_time = Column(Float, nullable=True)
     chunk_metadata = Column(JSON, nullable=True)
     
-    # Embedding vector - 384 dimensions matches all-MiniLM-L6-v2 model
-    # Column added by migration b1c2d3e4f5a6_add_pgvector_embedding_to_chunks.py
-    # Uses pgvector.sqlalchemy.Vector(384) to match the DB column type.
+    # Semantic embedding vector - 384 dimensions from E5-small-v2
+    # Stored using pgvector extension (vector(384))
     # The column is nullable so chunks without embeddings can still exist.
     embedding = Column(Vector(384), nullable=True)
     
@@ -56,7 +53,6 @@ class MeetingChunk(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Soft-delete (FDB-10) — column only, no filtering wired yet.
-    # See documentation.md § FDB-10 Proposal before enabling query filtering.
     deleted_at = Column(DateTime(timezone=True), nullable=True, default=None)
 
     # Relationship back to Meeting

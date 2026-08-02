@@ -64,6 +64,40 @@ from backend.services.agents.state import ChunkContext, make_initial_state
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
+# Phase 6 — lazy imports (never break if optimization package fails)
+# ---------------------------------------------------------------------------
+
+def _get_response_cache():
+    try:
+        from backend.config import settings
+        if not getattr(settings, "RESPONSE_CACHE_ENABLED", True):
+            return None
+        from backend.services.agents.optimization.response_cache import response_cache
+        return response_cache
+    except Exception:
+        return None
+
+def _get_monitor():
+    try:
+        from backend.config import settings
+        if not getattr(settings, "MONITORING_ENABLED", True):
+            return None
+        from backend.services.agents.optimization.monitoring import monitor
+        return monitor
+    except Exception:
+        return None
+
+def _get_guardrails():
+    try:
+        from backend.config import settings
+        if not getattr(settings, "GUARDRAILS_ENABLED", True):
+            return None
+        from backend.services.agents.optimization.guardrails import guardrails
+        return guardrails
+    except Exception:
+        return None
+
+# ---------------------------------------------------------------------------
 # Capability → state key for cache restoration
 # ---------------------------------------------------------------------------
 
@@ -126,7 +160,29 @@ def run_meeting_intelligence(
         Always returns a result. Errors are captured in result.errors.
     """
     import uuid
-    _session_id = session_id or str(uuid.uuid4())
+    import time as _time
+    _session_id  = session_id or str(uuid.uuid4())
+    _run_start   = _time.monotonic()
+
+    # ── Phase 6: injection guard on user query ────────────────────────
+    if user_query:
+        _g = _get_guardrails()
+        if _g:
+            safe, issues = _g.check_injection(user_query)
+            if not safe:
+                logger.warning(
+                    "Orchestrator: injection detected in user_query for meeting=%d: %s",
+                    meeting_id, issues,
+                )
+                return MeetingIntelligenceResult(
+                    meeting_id       = meeting_id,
+                    capabilities_run = [],
+                    errors           = [AgentError(
+                        agent   = "guardrails",
+                        message = f"Query rejected: {'; '.join(issues)}",
+                    )],
+                    partial = True,
+                )
 
     # ── 1. Load conversation history for QA (Tier 1) ─────────────────
     chat_history: List[BaseMessage] = []
@@ -142,7 +198,14 @@ def run_meeting_intelligence(
     # ── 3. Load meeting metadata ──────────────────────────────────────
     metadata = _load_meeting_metadata(meeting_id, db)
 
-    # ── 4. Restore cached agent outputs (Tier 2) ─────────────────────
+    # ── Phase 6: Redis response cache check ──────────────────────────
+    transcript_hash: Optional[str] = None
+    _cache = _get_response_cache()
+    if _cache and chunks:
+        from backend.services.agents.optimization.response_cache import ResponseCache
+        transcript_hash = ResponseCache.compute_transcript_hash(chunks)
+
+    # ── 4. Restore cached agent outputs (Tier 2 + Phase 6 Redis) ─────
     cached_outputs: dict = {}
     caps_to_run = list(requested_caps)
 
@@ -150,13 +213,36 @@ def run_meeting_intelligence(
         for cap in list(caps_to_run):
             if cap == AgentCapability.QA:
                 continue  # never cache QA — always re-run for fresh answers
-            cached = agent_memory.get_meeting_cache(db, meeting_id, cap)
+
+            # Phase 6: check Redis cache first (faster than DB)
+            cached = None
+            if _cache and transcript_hash:
+                cached_dict = _cache.get(transcript_hash, cap.value)
+                if cached_dict is not None:
+                    try:
+                        from backend.services.agents.memory import _SCHEMA_MAP
+                        schema_cls = _SCHEMA_MAP.get(cap.value)
+                        if schema_cls:
+                            cached = schema_cls(**cached_dict)
+                            logger.info(
+                                "Redis cache hit: skipping %s for meeting=%d",
+                                cap.value, meeting_id,
+                            )
+                    except Exception as exc:
+                        logger.debug("Redis cache deserialize failed for %s: %s", cap.value, exc)
+                        cached = None
+
+            # Fall back to DB cache (Tier 2)
+            if cached is None:
+                cached = agent_memory.get_meeting_cache(db, meeting_id, cap)
+                if cached is not None:
+                    logger.info(
+                        "DB cache hit: skipping %s for meeting=%d", cap.value, meeting_id
+                    )
+
             if cached is not None:
                 cached_outputs[_CAP_STATE_KEY[cap]] = cached
                 caps_to_run.remove(cap)
-                logger.info(
-                    "Cache hit: skipping %s for meeting=%d", cap.value, meeting_id
-                )
 
     # ── 5. Build initial state ────────────────────────────────────────
     state = make_initial_state(
@@ -171,8 +257,14 @@ def run_meeting_intelligence(
     state.update(cached_outputs)
 
     # ── 6. Run the graph ──────────────────────────────────────────────
+    _mon = _get_monitor()
     try:
-        final_state = meeting_graph.invoke(state)
+        if _mon:
+            with _mon.span("graph", meeting_id=meeting_id, user_id=user_id) as span:
+                final_state = meeting_graph.invoke(state)
+                span.extra["caps"] = [c.value for c in caps_to_run]
+        else:
+            final_state = meeting_graph.invoke(state)
     except Exception as exc:
         logger.error(
             "Graph execution failed for meeting=%d: %s", meeting_id, exc
@@ -202,8 +294,12 @@ def run_meeting_intelligence(
     if use_cache:
         _merge_cached_into_result(result, cached_outputs)
 
-    # ── 9. Save new outputs to cache (Tier 2) ─────────────────────────
+    # ── 9. Save new outputs to cache (Tier 2 + Phase 6 Redis) ────────
     _cache_new_outputs(db, meeting_id, result, caps_to_run)
+
+    # Phase 6: also write new outputs to Redis cache
+    if _cache and transcript_hash:
+        _write_redis_cache(_cache, transcript_hash, result, caps_to_run)
 
     # ── 10. Save QA conversation history (Tier 1) ─────────────────────
     if AgentCapability.QA in requested_caps:
@@ -380,3 +476,33 @@ def _cache_new_outputs(
         output = cap_result_map.get(cap)
         if output is not None:
             agent_memory.save_meeting_cache(db, meeting_id, cap, output)
+
+
+def _write_redis_cache(
+    cache:           Any,
+    transcript_hash: str,
+    result:          MeetingIntelligenceResult,
+    caps_run:        List[AgentCapability],
+) -> None:
+    """
+    Phase 6: Write newly-generated agent outputs to the Redis response cache.
+    Silently skips on any error — never blocks the main pipeline.
+    """
+    cap_result_map = {
+        AgentCapability.SUMMARIZER:      result.summary,
+        AgentCapability.ACTION_ITEM:     result.action_items,
+        AgentCapability.DECISION:        result.decisions,
+        AgentCapability.RISK:            result.risks,
+        AgentCapability.FOLLOW_UP:       result.follow_up,
+        AgentCapability.INSIGHTS:        result.insights,
+        AgentCapability.RECOMMENDATIONS: result.recommendations,
+    }
+    for cap in caps_run:
+        output = cap_result_map.get(cap)
+        if output is not None:
+            try:
+                cache.set(transcript_hash, cap.value, output)
+            except Exception as exc:
+                logger.debug(
+                    "_write_redis_cache: failed for %s: %s", cap.value, exc
+                )

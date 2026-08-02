@@ -29,13 +29,14 @@ class TestBuildTranscriptContext:
             assert chunk["text"][:20] in result
 
     def test_truncation(self):
-        # Create chunks that exceed max_chars
+        # 5 chunks × ~250 chars each = ~1250 chars total → exceeds max_chars=500
         big_chunks = [
-            {"chunk_id": i, "text": "x" * 5000,
-             "speaker": "Alice", "start_time": float(i), "end_time": float(i + 1)}
-            for i in range(10)
+            {"chunk_id": i, "text": f"chunk{i}_" + ("x" * 200),
+             "speaker": "Alice", "start_time": float(i), "end_time": float(i + 1),
+             "score": 1.0}
+            for i in range(5)
         ]
-        result = build_transcript_context(big_chunks, max_chars=8000)
+        result = build_transcript_context(big_chunks, max_chars=500)
         assert "truncated" in result
 
     def test_missing_optional_fields(self):
