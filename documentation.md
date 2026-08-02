@@ -617,3 +617,66 @@ grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#"
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 # Swagger UI: http://localhost:8000/docs
 ```
+---
+
+## Troubleshooting — Alembic Migration Issues
+
+### Symptom: Multiple heads (`alembic heads` shows 2+ heads)
+
+This project uses Alembic's parallel branch feature, where multiple migrations can run in parallel (e.g. one for DB schema fixes, another for new features). The `alembic heads` command shows all the current "leaf" migrations in the history graph.
+
+**What this means:**
+- Multiple heads are NORMAL for Alembic projects with parallel branches
+- The DB's current state is determined by `alembic current`, not `alembic heads`
+- `alembic upgrade head` will fail when there are multiple heads — you must specify which branch
+
+**To fix / consolidate:**
+1. Identify which head is the "true" final migration (usually the one that includes the most recent changes)
+2. Create a merge migration that combines all heads:
+
+```bash
+alembic merge <head1> <head2> -m "consolidate_all_heads"
+```
+
+3. Run `alembic upgrade head` to apply the merge
+4. Run `alembic stamp <final_merge_revision>` to stamp the DB at the correct version
+
+**In this project:**
+- The correct final head is `58a7244215f6` (merge_phase2_and_parallel_branches)
+- All Phase 2 DB fixes (FDB-1→13) are applied when you run `alembic upgrade 58a7244215f6`
+- Run `alembic current` to verify you're at `58a7244215f6`
+
+### Symptom: "Can't locate revision identified by 'xxxx'"
+
+This happens when a migration file is deleted but the `alembic_version` table still references it.
+
+**Fix:**
+
+1. Check what version is currently stamped:
+```bash
+alembic current
+# Or manually:
+psql $DATABASE_URL -c "SELECT * FROM alembic_version"
+```
+
+2. Update to the correct version:
+```bash
+alembic stamp <correct_revision_id>
+# Example: alembic stamp 58a7244215f6
+```
+
+If `alembic stamp` fails, manually update the DB:
+```bash
+# In Supabase SQL Editor or psql:
+UPDATE alembic_version SET version_num = '58a7244215f6';
+```
+
+### Quick Commands
+
+| Action | Command |
+|--------|---------|
+| Check current DB version | `alembic current` |
+| Show all heads | `alembic heads` |
+| Upgrade to single branch | `alembic upgrade <revision_id>@head` |
+| Merge all heads | `alembic merge heads -m "merge"` |
+| Force stamp DB | `alembic stamp <revision>` |
