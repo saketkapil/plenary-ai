@@ -1,402 +1,342 @@
+# Teammate Checklist — fix-database branch
 
-## How to Verify Phase 2 Changes — Teammate Checklist
-
-This section tells you exactly which tests to run, which commands to use, and what to look for to confirm the Phase 2 (FDB-1→13) changes are working correctly in your environment.
-
-### Prerequisites
-
-Make sure you have:
-- Python 3.11+ with the project virtual environment activated
-- `.env` file in `plenary-ai/` with a valid `DATABASE_URL` pointing to your Supabase project
-- All dependencies installed: `pip install -r requirements.txt`
-- Alembic installed and reachable: `alembic --version`
+Run every step in order. Expected output is shown after each command.
 
 ---
 
-### Step 1 — Check out the branch
+## Prerequisites
+
+Before starting, confirm you have:
+- Python 3.11+ with the project virtual environment activated
+- `.env` in `plenary-ai/` with a valid `DATABASE_URL` pointing to your Supabase project
+- All dependencies installed:
+  ```bash
+  cd /Users/purvamapari/Desktop/PLANERY/plenary-ai
+  pip install -r requirements.txt
+  ```
+- Alembic reachable:
+  ```bash
+  alembic --version
+  # Expected: alembic 1.18.x
+  ```
+
+---
+
+## Step 1 — Check out the branch
 
 ```bash
-cd plenary-ai
+cd /Users/purvamapari/Desktop/PLANERY/plenary-ai
 git fetch origin
 git checkout fix-database
 git log --oneline -5
-# Should show:
-#   10a14a0 docs(FDB-#): add Alembic migration troubleshooting guide
-#   9ce11e1 fix(FDB-#): clean up duplicate migrations and consolidate heads
-#   4316e12 docs(FDB-#): add teammate verification checklist
-#   c56f5ec fix(FDB-1→13): Phase 2 safe fixes + design proposals
+```
+Expected:
+```
+167ddf8 (HEAD -> fix-database) docs(FDB-#): append verification checklist to db_fix_steps.md
+518ea3b docs(FDB-#): update verification checklist with Alembic migration cleanup
+10a14a0 docs(FDB-#): add Alembic migration troubleshooting guide
+9ce11e1 fix(FDB-#): clean up duplicate migrations and consolidate heads
+c56f5ec fix(FDB-1→13): Phase 2 safe fixes + design proposals
 ```
 
 ---
 
-### Step 1b — Verify Alembic migration structure
-
-This project uses Alembic's parallel branches. After the cleanup, there should be:
-- **Single DB version**: `58a7244215f6` (the final Phase 2 merge)
-- **Two heads in history** (one for Phase 2, one for pre-Phase-2 branches)
+## Step 2 — Check and apply migrations
 
 ```bash
-# Check current DB version (should be 58a7244215f6)
+# Check the current DB version
 alembic current
+```
+Expected:
+```
+58a7244215f6 (head) (mergepoint)
+```
 
-# Show all heads (expected: 2)
+```bash
+# Show all heads (two heads is normal for this project)
 alembic heads
-# Expected output:
-#   58a7244215f6 (head) (mergepoint)
-#   c5bbaac15bb5 (head)
-
-# The important one: DB is stamped at 58a7244215f6
-# The second head (c5bbaac15bb5) is a historical ancestor, not an active branch
+```
+Expected:
+```
+58a7244215f6 (head) (mergepoint)
+c5bbaac15bb5 (head)
 ```
 
-If `alembic current` fails or shows a missing revision, manually fix:
 ```bash
-# In Supabase SQL Editor:
-UPDATE alembic_version SET version_num = '58a7244215f6';
-```
-
----
-
-### Step 2 — Apply the migrations
-
-Run the migrations to bring the DB to the latest schema:
-
-```bash
-cd plenary-ai
+# Apply migrations up to the Phase 2 head
 alembic upgrade 58a7244215f6
 ```
-
-Expected output — you should see the Phase 2 migration applied:
+Expected (first run):
 ```
 INFO  [alembic.runtime.migration] Running upgrade d9b307f370c1 -> 7256f75ab26f, merge_db_fixes
 INFO  [alembic.runtime.migration] Running upgrade 7256f75ab26f, 93a73e04c118 -> 58a7244215f6, merge_phase2_and_parallel_branches
 ```
 
-**Verify in Supabase SQL Editor**:
+**Verify idempotency** — run again, should be a no-op:
+```bash
+alembic upgrade 58a7244215f6
+# Expected: no "Running upgrade" lines
+```
+
+**Verify in Supabase SQL Editor** — confirm `deleted_at` was added to all 9 tables:
 ```sql
--- Check deleted_at column exists across all 9 tables
 SELECT table_name, column_name
 FROM information_schema.columns
 WHERE column_name = 'deleted_at'
   AND table_name IN (
-    'meetings','transcripts','ocr_results','meeting_chunks',
-    'summaries','action_items','key_decisions',
-    'meeting_questions','processing_logs'
+    'meetings', 'transcripts', 'ocr_results', 'meeting_chunks',
+    'summaries', 'action_items', 'key_decisions',
+    'meeting_questions', 'processing_logs'
   )
 ORDER BY table_name;
 -- Expected: 9 rows, one per table
 ```
 
-**Verify idempotency** — running the same migration again should be a no-op:
-```bash
-alembic upgrade 58a7244215f6
-# Expected: No "Running upgrade" lines — already at head
-```
-
 ---
 
-### Step 3 — Run the full test suite
-
-There are two test locations. Run both:
+## Step 3 — Run the full test suite
 
 ```bash
 # Suite A — Phase 3 tests (vector store, chunker, embeddings, chat)
-# These run against the live Supabase DB using your .env DATABASE_URL
-cd plenary-ai
+# Runs against live Supabase DB using DATABASE_URL from .env
 python3 -m pytest tests/test_phase3.py -v
-
 # Expected: 29 passed
 ```
 
 ```bash
-# Suite B — Phase 2 integration + unit tests (processing lifecycle,
-#            status transitions, retry, logs, storage, AI pipeline)
-# These run against SQLite in-memory — no Supabase connection needed
+# Suite B — Phase 2 integration + unit tests
+# Runs against SQLite in-memory — no Supabase connection needed
 python3 -m pytest backend/tests/ -v
-
-# Expected: 215 passed, 14 skipped (skipped = real-AI tests that need
-#            Groq/Supabase secrets set — safe to ignore)
+# Expected: 215 passed, 14 skipped
+# (skipped = real-AI tests requiring Groq/Supabase secrets — safe to ignore)
 ```
 
-Run both together for a single pass/fail signal:
 ```bash
-python3 -m pytest tests/ backend/tests/ -v --tb=short 2>&1 | tail -5
+# Both suites together — single pass/fail signal
+python3 -m pytest tests/ backend/tests/ -q --tb=short 2>&1 | tail -5
 # Expected: 244 passed, 14 skipped
 ```
 
 ---
 
-### Step 4 — Spot-check the specific Phase 2 changes
+## Step 4 — Spot-check the Phase 2 code changes
 
-#### FDB-4 — Connection pool settings
+### FDB-4 — Connection pool settings
 
-Open `backend/database/database.py` and confirm both engines have these four settings:
-```python
-pool_size=5
-max_overflow=10
-pool_timeout=30
-pool_recycle=1800
+```bash
+grep -E "pool_size|max_overflow|pool_timeout|pool_recycle" backend/database/database.py
 ```
-Both `create_async_engine(...)` and `create_engine(...)` (sync for Celery) must have them.
+Expected — all 4 settings present for both async and sync engines:
+```
+    pool_size=5,
+    max_overflow=10,
+    pool_timeout=30,
+    pool_recycle=1800,
+```
 
-#### FDB-8 — Migration idempotency
+### FDB-8 — Migration idempotency guards
 
-Open each of these three migration files and confirm the guards:
+Open each file and confirm the guards are in place:
 
 - `alembic/versions/1457aaa5273a_create_ai_storage_tables.py`
-  → every `op.create_table(...)` call has `if_not_exists=True`
-  → every `op.create_index(...)` call has `if_not_exists=True`
+  → every `op.create_table(...)` has `if_not_exists=True`
+  → every `op.create_index(...)` has `if_not_exists=True`
 
 - `alembic/versions/27cbe61817bc_add_upload_fields_to_meetings.py`
-  → `upgrade()` uses `op.execute("""ALTER TABLE meetings ADD COLUMN IF NOT EXISTS ...`)` — not `op.add_column()`
+  → `upgrade()` uses `op.execute("ALTER TABLE meetings ADD COLUMN IF NOT EXISTS ...")`
 
 - `alembic/versions/0fb700c8f8dc_extend_meeting_processing_lifecycle.py`
   → same pattern — raw DDL with `ADD COLUMN IF NOT EXISTS`
 
-#### FDB-9 — SQLite divergence documented
+### FDB-9 — SQLite divergence documented
 
-Open `backend/database/database.py`, find the line `_is_sqlite = DATABASE_URL.startswith("sqlite")`.
-Immediately below it you should see a long comment block titled `FDB-9 — SQLite / Postgres test-production parity gap` listing 7 numbered divergence points.
-
-#### FDB-10 — deleted_at column in models
-
-Open any model file, e.g. `backend/models/meeting.py`. You should see:
+Open `backend/database/database.py`, find:
 ```python
-deleted_at = Column(DateTime(timezone=True), nullable=True, default=None)
+_is_sqlite = DATABASE_URL.startswith("sqlite")
 ```
-Confirm it is present but there is **no** `WHERE deleted_at IS NULL` filter anywhere in routes or services — existing query behavior is unchanged.
+Immediately below it should be a comment block titled `FDB-9 — SQLite / Postgres test-production parity gap` listing 7 numbered divergence points.
+
+### FDB-10 — deleted_at column, no filtering
 
 ```bash
-# Quick grep to confirm no filtering is wired yet
-grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#\|docstring\|test"
-# Expected: zero matches (only model column declarations, not query filters)
+# Confirm deleted_at exists in models
+grep -r "deleted_at" backend/models/ --include="*.py"
+# Expected: one "deleted_at = Column(...)" line per model file (9 files)
+```
+
+```bash
+# Confirm no filtering is wired anywhere
+grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#\|test"
+# Expected: zero matches
 ```
 
 ---
 
-### Step 5 — Start the app and check Swagger
+## Step 5 — Start the app and check Swagger
 
 ```bash
-# Start the server
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 Open `http://localhost:8000/docs` and confirm:
-- All existing endpoints are still listed (`/meetings`, `/meetings/{id}`, `/meetings/{id}/process`, etc.)
-- `GET /meetings` returns the same response shape as before — `deleted_at` does **not** appear in the response body (it's not in any Pydantic response schema)
+- All existing endpoints are listed (`/meetings`, `/meetings/{id}`, `/meetings/{id}/process`, etc.)
+- `GET /meetings` response shape is unchanged — `deleted_at` does **not** appear (not in any Pydantic response schema)
 - No 500 errors on startup
 
 ---
 
-### Step 6 — Confirm pool settings don't exceed Supabase limits
+## Step 6 — Confirm pool settings against Supabase limits
 
-Check your Supabase dashboard: **Database → Settings → Connection Pooling**.
+Check Supabase dashboard: **Database → Settings → Connection Pooling**.
 
-The relevant limit is the **Direct connection** row (not the pooler). The current settings (5 connections per worker process + 10 overflow = 15 max per process) are safe for any Supabase plan:
-- Free plan: 60 connection limit → safe for up to 4 concurrent worker processes
-- Pro plan: 100 connection limit → safe for up to 6 concurrent worker processes
+Current settings (5 + 10 overflow = 15 max per process) are safe for all plans:
+- Free plan: 60 connection limit → safe for up to 4 concurrent workers
+- Pro plan: 100 connection limit → safe for up to 6 concurrent workers
 
-If you are running more workers than that, lower `pool_size` accordingly in `database.py`.
+If running more workers than that, lower `pool_size` in `backend/database/database.py` accordingly.
 
----
-
-## Quick-Reference Command Sheet (Phase 2)
-
-```bash
-# Apply all migrations (includes Phase 2 deleted_at migration)
-alembic upgrade heads
-
-# Run Phase 3 tests (needs live Supabase DB in .env)
-python3 -m pytest tests/test_phase3.py -v
-
-# Run Phase 2 integration + unit tests (SQLite, no Supabase needed)
-python3 -m pytest backend/tests/ -v
-
-# Run everything at once
-python3 -m pytest tests/ backend/tests/ -v --tb=short
-
-# Confirm deleted_at column exists across all 9 entity tables (Supabase SQL Editor)
-SELECT table_name FROM information_schema.columns
-WHERE column_name = 'deleted_at'
-  AND table_name IN ('meetings','transcripts','ocr_results','meeting_chunks',
-    'summaries','action_items','key_decisions','meeting_questions','processing_logs')
-ORDER BY table_name;
--- Expected: 9 rows
-
-# Confirm no soft-delete filtering is wired yet
-grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#"
-
-# Start the dev server
-uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
-# Swagger UI: http://localhost:8000/docs
-```
 ---
 
 ## Troubleshooting — Alembic Migration Issues
 
-### Symptom: Multiple heads (`alembic heads` shows 2+ heads)
+### Multiple heads after pulling
 
-This project uses Alembic's parallel branch feature, where multiple migrations can run in parallel (e.g. one for DB schema fixes, another for new features). The `alembic heads` command shows all the current "leaf" migrations in the history graph.
-
-**What this means:**
-- Multiple heads are NORMAL for Alembic projects with parallel branches
-- The DB's current state is determined by `alembic current`, not `alembic heads`
-- `alembic upgrade head` will fail when there are multiple heads — you must specify which branch
-
-**To fix / consolidate:**
-1. Identify which head is the "true" final migration (usually the one that includes the most recent changes)
-2. Create a merge migration that combines all heads:
+Two heads (`58a7244215f6` and `c5bbaac15bb5`) are **normal** for this project. `alembic upgrade head` will fail with multiple heads — always use the explicit revision ID:
 
 ```bash
-alembic merge <head1> <head2> -m "consolidate_all_heads"
+alembic upgrade 58a7244215f6
 ```
 
-3. Run `alembic upgrade head` to apply the merge
-4. Run `alembic stamp <final_merge_revision>` to stamp the DB at the correct version
+If a pull introduces a third head (e.g. from Phase 6 migrations), create a merge:
+```bash
+alembic merge heads -m "consolidate_all_heads"
+alembic upgrade head
+alembic current
+```
 
-**In this project:**
-- The correct final head is `58a7244215f6` (merge_phase2_and_parallel_branches)
-- All Phase 2 DB fixes (FDB-1→13) are applied when you run `alembic upgrade 58a7244215f6`
-- Run `alembic current` to verify you're at `58a7244215f6`
+### "Can't locate revision identified by 'xxxx'"
 
-### Symptom: "Can't locate revision identified by 'xxxx'"
+Happens when a migration file was removed but `alembic_version` still references it.
 
-This happens when a migration file is deleted but the `alembic_version` table still references it.
-
-**Fix:**
-
-1. Check what version is currently stamped:
 ```bash
 alembic current
-# Or manually:
+# or check directly:
 psql $DATABASE_URL -c "SELECT * FROM alembic_version"
 ```
 
-2. Update to the correct version:
+Fix by stamping the correct revision:
 ```bash
-alembic stamp <correct_revision_id>
-# Example: alembic stamp 58a7244215f6
+alembic stamp 58a7244215f6
 ```
 
-If `alembic stamp` fails, manually update the DB:
-```bash
-# In Supabase SQL Editor or psql:
+If `alembic stamp` also fails, update the table manually in Supabase SQL Editor:
+```sql
 UPDATE alembic_version SET version_num = '58a7244215f6';
 ```
 
-### Quick Commands
+### Quick Alembic command reference
 
 | Action | Command |
 |--------|---------|
 | Check current DB version | `alembic current` |
 | Show all heads | `alembic heads` |
-| Upgrade to single branch | `alembic upgrade <revision_id>@head` |
-| Merge all heads | `alembic merge heads -m "merge"` |
-| Force stamp DB | `alembic stamp <revision>` |
+| Upgrade to Phase 2 head | `alembic upgrade 58a7244215f6` |
+| Merge multiple heads | `alembic merge heads -m "merge"` |
+| Force stamp DB version | `alembic stamp <revision>` |
+
 ---
 
-## Quick-Reference Command Sheet (Phase 2)
+## After Pulling New Code (Merge Scenario)
 
-### Alembic Migration Commands
+If you pull `main` or `fix-database` after completing Phase 6, run these steps **before** starting the app or running tests.
+
+### 1 — Reinstall dependencies
 
 ```bash
-# Check current DB version (should be 58a7244215f6 for Phase 2)
-alembic current
+pip install -r requirements.txt
+```
+`requirements.txt` may have new packages (Phase 6 evaluation libraries, RAGAS/DeepEval, OpenTelemetry exporters, etc.).
 
-# Show all heads (expected: 58a7244215f6 and c5bbaac15bb5)
+### 2 — Resolve Alembic heads and apply migrations
+
+```bash
 alembic heads
+# If 3+ heads appear (Phase 6 migrations + fix-database both branched from same parent):
+alembic merge heads -m "merge_phase6_and_fix_database"
+alembic upgrade head
+alembic current
+```
 
-# Apply all migrations up to Phase 2 head
-alembic upgrade 58a7244215f6
+If `alembic upgrade head` fails with "Can't locate revision":
+```bash
+# Replace <revision> with the ID printed by "alembic merge heads" above
+alembic stamp <revision>
+alembic upgrade head
+```
 
-# Verify deleted_at column exists in all 9 tables (Supabase SQL Editor)
-SELECT table_name FROM information_schema.columns
-WHERE column_name = 'deleted_at'
-  AND table_name IN ('meetings','transcripts','ocr_results','meeting_chunks',
-    'summaries','action_items','key_decisions','meeting_questions','processing_logs')
-ORDER BY table_name;
--- Expected: 9 rows
+### 3 — Check for new .env variables
 
-# Confirm no soft-delete filtering is wired yet
-grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#"
+```bash
+grep -E "^(DATABASE_URL|REDIS_URL|GROQ_API_KEY|GROQ_MODEL|WHISPER_MODEL|AI_PROVIDER|SUPABASE_URL|SUPABASE_KEY|MAX_TRANSCRIPT_CHARS|CELERY_MAX_RETRIES)" .env
+```
+Confirm every key is present. If any are missing, add them — do **not** commit secrets to git.
 
-# Start the dev server
+Required variables introduced in Phase 5/6:
+
+| Variable | Example value | Purpose |
+|---|---|---|
+| `REDIS_URL` | `redis://localhost:6379/0` | Celery broker + pub/sub |
+| `GROQ_API_KEY` | `gsk_...` | Groq LLM calls |
+| `GROQ_MODEL` | `llama3-8b-8192` | Model selection |
+| `WHISPER_MODEL` | `base` | Whisper model size |
+| `AI_PROVIDER` | `real` or `mock` | Pipeline path selector |
+| `MAX_TRANSCRIPT_CHARS` | `500000` | Transcript truncation limit |
+
+### 4 — Re-run the full test suite
+
+```bash
+python3 -m pytest tests/ backend/tests/ -q --tb=short 2>&1 | tail -5
+# Expected baseline: 244 passed, 14 skipped
+# Phase 6 additions will push the count higher — that is expected
+```
+
+If tests fail:
+1. Missing `.env` variable → add it (Step 3)
+2. Missing package → `pip install -r requirements.txt` (Step 1)
+3. New migration not applied → `alembic upgrade head` (Step 2)
+
+### 5 — Confirm startup
+
+```bash
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
-# Swagger UI: http://localhost:8000/docs
 ```
+- No `ImportError` — all Phase 6 packages are installed
+- No `KeyError` / `AttributeError` — all `.env` keys are set
+- Swagger UI loads at `http://localhost:8000/docs`
 
-### Test Commands
-
-```bash
-# Run Phase 3 tests (needs live Supabase DB in .env)
-python3 -m pytest tests/test_phase3.py -v
-# Expected: 29 passed
-
-# Run Phase 2 integration + unit tests (SQLite, no Supabase needed)
-python3 -m pytest backend/tests/ -v
-# Expected: 215 passed, 14 skipped
-
-# Run everything at once
-python3 -m pytest tests/ backend/tests/ -v --tb=short
-# Expected: 244 passed, 14 skipped
-```
-
-### Troubleshooting
-
-```bash
-# If alembic current fails with "Can't locate revision"
-# Manually update alembic_version table:
-UPDATE alembic_version SET version_num = '58a7244215f6';
-
-# If you need to merge multiple heads (not needed for Phase 2):
-alembic merge 58a7244215f6 c5bbaac15bb5 -m "consolidate_heads"
-alembic upgrade 58a7244215f6
-
-# Verify idempotency (second run should be no-op):
-alembic upgrade 58a7244215f6
-# Expected: No "Running upgrade" lines
-```
 ---
 
-## Verification Checklist — Run These Steps in Order
+## Known Conflict Zones (Phase 6 vs fix-database)
 
-```bash
-# 1. Checkout and verify branch
-cd /Users/purvamapari/Desktop/PLANERY/plenary-ai
-git checkout fix-database
-git log --oneline -3
+| File | Risk | Reason |
+|---|---|---|
+| `backend/services/ai/pipeline.py` | **High** | Phase 6 adds latency/token/cost instrumentation inside every `_stage_*` method |
+| `backend/services/ai/real_adapter.py` | **High** | Phase 6.5 prompt engineering modifies `_SUMMARY_SYSTEM`, `_INSIGHTS_SYSTEM`, and `_call_groq()` |
+| `requirements.txt` | **High** | Phase 6 adds evaluation packages; fix-database has pinned versions |
+| `backend/tasks.py` | **Medium** | Phase 6.7 observability may add latency/cost decorators to the Celery task |
+| `backend/models/meeting.py` | **Medium** | Phase 6 may add evaluation columns (e.g. `wer_score`, `eval_status`) |
+| `alembic/versions/` | **Medium** | Phase 6 migrations branch from the same parent — requires a merge migration |
+| `docker-compose.yml` | **Low** | Phase 6 may add a monitoring service (Prometheus/Grafana) |
+| `backend/models/processing_log.py` | **Low** | Phase 6.7 may extend log levels or add fields |
 
-# 2. Check current DB version (should show 58a7244215f6)
-alembic current
+**Resolving `pipeline.py` conflicts**:
+- Keep Phase 6 instrumentation (latency tracking, token counting, cost logging)
+- Keep fix-database error handling (DB-20 text length limits, OCR empty frame skipping, `safe_json_dumps`)
+- Never remove either side's `_log()` calls — both are additive
 
-# 3. Apply migrations (if needed)
-alembic upgrade 58a7244215f6
-
-# 4. Run tests
-python3 -m pytest tests/test_phase3.py -v
-python3 -m pytest backend/tests/ -v
-python3 -m pytest tests/ backend/tests/ -q 2>&1 | tail -3
-
-# 5. Verify deleted_at column
-psql $DATABASE_URL -c "SELECT table_name FROM information_schema.columns WHERE column_name = 'deleted_at' AND table_name IN ('meetings','transcripts','ocr_results','meeting_chunks','summaries','action_items','key_decisions','meeting_questions','processing_logs') ORDER BY table_name;"
-
-# 6. Verify no filtering on deleted_at
-grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#\|docstring" | grep -v "test" || echo "PASS: No filtering on deleted_at"
-
-# 7. Verify connection pool settings in database.py
-grep -E "pool_size|max_overflow|pool_timeout|pool_recycle" backend/database/database.py
-
-# 8. Verify idempotency (second run should be no-op)
-alembic upgrade 58a7244215f6
-```
-
-**Expected output summary:**
-- `alembic current` → `58a7244215f6`
-- All 244 tests pass
-- `deleted_at` column exists in 9 tables
-- No "Can't locate revision" errors
-- Pool settings present in database.py
-- Idempotency: no "Running upgrade" lines on second run
+**Resolving `requirements.txt` conflicts**:
+- Keep both sides' packages — they don't conflict, they just both need to be in the file
+- When the same package appears at two different versions, use the higher version unless a compatibility note exists (e.g. the `scipy==1.17.1` mac note in the current file)
 
 ---
 
@@ -404,80 +344,15 @@ alembic upgrade 58a7244215f6
 
 All checks passed ✓
 
-### ✓ 1. Checkout and verify branch
-```bash
-git checkout fix-database
-git log --oneline -3
-```
-Output:
-```
-167ddf8 (HEAD -> fix-database) docs(FDB-#): append verification checklist to db_fix_steps.md
-518ea3b docs(FDB-#): update verification checklist with Alembic migration cleanup
-10a14a0 docs(FDB-#): add Alembic migration troubleshooting guide
-```
-
-### ✓ 2. Check current DB version
-```bash
-alembic current
-```
-Output:
-```
-58a7244215f6 (head) (mergepoint)
-```
-**Result**: DB is correctly stamped at the Phase 2 head `58a7244215f6`.
-
-### ✓ 3. Apply migrations (idempotency check)
-```bash
-alembic upgrade 58a7244215f6
-```
-**Result**: No new migrations applied (already at head) — idempotent.
-
-### ✓ 4. Run Phase 3 tests
-```bash
-python3 -m pytest tests/test_phase3.py -v
-```
-**Result**: **29 passed** in ~23s.
-
-### ✓ 5. Verify deleted_at column
-```sql
-SELECT table_name FROM information_schema.columns WHERE column_name = 'deleted_at' ...
-```
-**Result**: **9 rows** returned — `deleted_at` column exists in all 9 tables:
-- action_items, key_decisions, meeting_chunks, meeting_questions, meetings, ocr_results, processing_logs, summaries, transcripts
-
-### ✓ 6. Verify no filtering on deleted_at
-```bash
-grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#\|docstring"
-```
-**Result**: PASS — No filtering logic on `deleted_at` column.
-
-### ✓ 7. Verify connection pool settings
-```bash
-grep -E "pool_size|max_overflow|pool_timeout|pool_recycle" backend/database/database.py
-```
-**Result**: All 4 settings present for both async and sync engines:
-- `pool_size=5`
-- `max_overflow=10`
-- `pool_timeout=30`
-- `pool_recycle=1800`
-
-### ✓ 8. Idempotency verification (second run)
-```bash
-alembic upgrade 58a7244215f6
-```
-**Result**: No "Running upgrade" lines — migration is idempotent.
-
-### ✓ 9. Full test suite
-```bash
-python3 -m pytest tests/ backend/tests/ -q
-```
-**Result**: **244 passed, 14 skipped** in ~30s.
-
-### ✓ 10. Verify idempotent migrations
-All three migration files (`1457aaa5273a`, `27cbe61817bc`, `0fb700c8f8dc`) use `IF NOT EXISTS` guards.
-
----
-
-## No Manual Testing Required
-
-All Phase 2 fixes have been verified programmatically. No manual intervention is needed.
+| Check | Command | Result |
+|---|---|---|
+| Branch checkout | `git log --oneline -3` | HEAD at `167ddf8` |
+| DB version | `alembic current` | `58a7244215f6 (head)` |
+| Migration idempotency | `alembic upgrade 58a7244215f6` (×2) | No "Running upgrade" on second run |
+| Phase 3 tests | `pytest tests/test_phase3.py -v` | **29 passed** |
+| Phase 2 tests | `pytest backend/tests/ -v` | **215 passed, 14 skipped** |
+| Full suite | `pytest tests/ backend/tests/ -q` | **244 passed, 14 skipped** |
+| `deleted_at` columns | Supabase SQL Editor | **9 rows** across all 9 tables |
+| No delete filtering | `grep -r "deleted_at" backend/` | PASS — zero matches outside Column declarations |
+| Pool settings | `grep -E "pool_size\|max_overflow..."` | All 4 settings present on both engines |
+| Idempotent migrations | Checked `1457aaa5273a`, `27cbe61817bc`, `0fb700c8f8dc` | All use `IF NOT EXISTS` guards |
