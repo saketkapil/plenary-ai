@@ -431,37 +431,62 @@ Make sure you have:
 cd plenary-ai
 git fetch origin
 git checkout fix-database
-git log --oneline -3
-# Should show: c56f5ec fix(FDB-1→13): Phase 2 safe fixes + design proposals
+git log --oneline -5
+# Should show:
+#   10a14a0 docs(FDB-#): add Alembic migration troubleshooting guide
+#   9ce11e1 fix(FDB-#): clean up duplicate migrations and consolidate heads
+#   4316e12 docs(FDB-#): add teammate verification checklist
+#   c56f5ec fix(FDB-1→13): Phase 2 safe fixes + design proposals
+```
+
+---
+
+### Step 1b — Verify Alembic migration structure
+
+This project uses Alembic's parallel branches. After the cleanup, there should be:
+- **Single DB version**: `58a7244215f6` (the final Phase 2 merge)
+- **Two heads in history** (one for Phase 2, one for pre-Phase-2 branches)
+
+```bash
+# Check current DB version (should be 58a7244215f6)
+alembic current
+
+# Show all heads (expected: 2)
+alembic heads
+# Expected output:
+#   58a7244215f6 (head) (mergepoint)
+#   c5bbaac15bb5 (head)
+
+# The important one: DB is stamped at 58a7244215f6
+# The second head (c5bbaac15bb5) is a historical ancestor, not an active branch
+```
+
+If `alembic current` fails or shows a missing revision, manually fix:
+```bash
+# In Supabase SQL Editor:
+UPDATE alembic_version SET version_num = '58a7244215f6';
 ```
 
 ---
 
 ### Step 2 — Apply the migrations
 
-The Phase 2 migration adds `deleted_at TIMESTAMPTZ NULL` to 9 tables. Run:
+Run the migrations to bring the DB to the latest schema:
 
 ```bash
 cd plenary-ai
-alembic upgrade heads
+alembic upgrade 58a7244215f6
 ```
 
-Expected output — you should see exactly this migration applied (others may already be at head):
+Expected output — you should see the Phase 2 migration applied:
 ```
-INFO  [alembic.runtime.migration] Running upgrade d9b307f370c1 -> e1f2a3b4c5d6, add_deleted_at_soft_delete_column
+INFO  [alembic.runtime.migration] Running upgrade d9b307f370c1 -> 7256f75ab26f, merge_db_fixes
+INFO  [alembic.runtime.migration] Running upgrade 7256f75ab26f, 93a73e04c118 -> 58a7244215f6, merge_phase2_and_parallel_branches
 ```
 
-If it says `Running upgrade ... -> e1f2a3b4c5d6` and exits with no errors, the migration succeeded.
-
-**Verify in Supabase SQL Editor** — paste for each table that matters most:
+**Verify in Supabase SQL Editor**:
 ```sql
--- Check meetings table has the new column
-SELECT column_name, data_type, is_nullable
-FROM information_schema.columns
-WHERE table_name = 'meetings' AND column_name = 'deleted_at';
--- Expected: 1 row — deleted_at | timestamp with time zone | YES
-
--- Quick check across all 9 tables at once
+-- Check deleted_at column exists across all 9 tables
 SELECT table_name, column_name
 FROM information_schema.columns
 WHERE column_name = 'deleted_at'
@@ -474,10 +499,10 @@ ORDER BY table_name;
 -- Expected: 9 rows, one per table
 ```
 
-**Idempotency check** — run the migration a second time to confirm it's a no-op:
+**Verify idempotency** — running the same migration again should be a no-op:
 ```bash
-alembic upgrade heads
-# Expected: No "Running upgrade" lines printed — all heads already current
+alembic upgrade 58a7244215f6
+# Expected: No "Running upgrade" lines — already at head
 ```
 
 ---
@@ -680,3 +705,66 @@ UPDATE alembic_version SET version_num = '58a7244215f6';
 | Upgrade to single branch | `alembic upgrade <revision_id>@head` |
 | Merge all heads | `alembic merge heads -m "merge"` |
 | Force stamp DB | `alembic stamp <revision>` |
+---
+
+## Quick-Reference Command Sheet (Phase 2)
+
+### Alembic Migration Commands
+
+```bash
+# Check current DB version (should be 58a7244215f6 for Phase 2)
+alembic current
+
+# Show all heads (expected: 58a7244215f6 and c5bbaac15bb5)
+alembic heads
+
+# Apply all migrations up to Phase 2 head
+alembic upgrade 58a7244215f6
+
+# Verify deleted_at column exists in all 9 tables (Supabase SQL Editor)
+SELECT table_name FROM information_schema.columns
+WHERE column_name = 'deleted_at'
+  AND table_name IN ('meetings','transcripts','ocr_results','meeting_chunks',
+    'summaries','action_items','key_decisions','meeting_questions','processing_logs')
+ORDER BY table_name;
+-- Expected: 9 rows
+
+# Confirm no soft-delete filtering is wired yet
+grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#"
+
+# Start the dev server
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+# Swagger UI: http://localhost:8000/docs
+```
+
+### Test Commands
+
+```bash
+# Run Phase 3 tests (needs live Supabase DB in .env)
+python3 -m pytest tests/test_phase3.py -v
+# Expected: 29 passed
+
+# Run Phase 2 integration + unit tests (SQLite, no Supabase needed)
+python3 -m pytest backend/tests/ -v
+# Expected: 215 passed, 14 skipped
+
+# Run everything at once
+python3 -m pytest tests/ backend/tests/ -v --tb=short
+# Expected: 244 passed, 14 skipped
+```
+
+### Troubleshooting
+
+```bash
+# If alembic current fails with "Can't locate revision"
+# Manually update alembic_version table:
+UPDATE alembic_version SET version_num = '58a7244215f6';
+
+# If you need to merge multiple heads (not needed for Phase 2):
+alembic merge 58a7244215f6 c5bbaac15bb5 -m "consolidate_heads"
+alembic upgrade 58a7244215f6
+
+# Verify idempotency (second run should be no-op):
+alembic upgrade 58a7244215f6
+# Expected: No "Running upgrade" lines
+```
