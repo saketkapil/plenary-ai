@@ -1,252 +1,91 @@
-# Plenary AI — Phase 3-5 Backend Integration Report
+# Plenary AI — Phase 3-5 Integration Verification Guide
 
 **Branch:** `feature/phase3-5-backend-complete`
-**Date written:** 2026-08-02
-**Test suite run at time of writing:** 270 passed · 14 skipped · 1 xfailed · 1 xpassed · 0 failed
+**Last verified:** 2026-08-02 · 270 passed · 14 skipped · 0 failed
 
 ---
 
-## Table of contents
-
-1. [Stage 1 audit — what was already correct, what was fixed](#stage-1-audit)
-2. [Stage 2 — what was built](#stage-2-built)
-3. [Setup steps](#setup-steps)
-4. [Supabase / DB verification](#db-verification)
-5. [Swagger verification](#swagger-verification)
-6. [Test commands and expected counts](#test-commands)
-7. [Known incomplete — depends on teammate](#known-incomplete)
-8. [Cross-machine reproduction](#cross-machine)
-9. [Sign-off checklist](#sign-off)
-
----
-
-## 1. Stage 1 audit <a name="stage-1-audit"></a>
-
-### 1.1 Phase 3 tables — field-level findings
-
-| Table | Expected (spec) | Actual column names | Gap | Action |
-|---|---|---|---|---|
-| `transcripts` | meeting_id, speaker, start_time, end_time, text | ✅ All present | None | — |
-| `ocr_results` | slide/frame ref, detected_text, timestamp, metadata | meeting_id, frame_timestamp, text, confidence + engine audit cols | Name diffs are semantic equivalents; no separate `metadata` col (intentional) | None |
-| `meeting_chunks` | chunk_text, chunk_index, token_count, embedding_status, vector(384) | meeting_id, chunk_index, **text** (not chunk_text), embedding_status, vector | **token_count missing** | ✅ Added via migration |
-| `summaries` | executive_summary, meeting_summary, created_at, model_used | meeting_id, **summary** (single field), model_used, generated_at | Spec wanted two columns; code has one. **Human decision needed.** | Reported only |
-| `action_items` | task, owner, due_date, completed | meeting_id, task, **assignee** (not owner), **deadline** (not due_date), **status** enum | Renamed fields, status updatable. No dedicated PATCH endpoint. | Reported only |
-| `key_decisions` | decision, confidence, timestamp | meeting_id, decision, speaker, timestamp | **confidence missing** | ✅ Added via migration |
-| `meeting_questions` | question, answer, citations | meeting_id, question, answer | **citations missing** | ✅ Added via migration |
-
-**7 read endpoints:** All return `200 + []` for unprocessed meetings — confirmed correct.
-
-### 1.2 Phase 4 audit
-
-| Check | Result |
-|---|---|
-| `processing_service.py` calls real AI when `AI_PROVIDER=real` | ✅ Confirmed — Whisper, diarization, OCR, Groq |
-| `MeetingStatus` enum contains all spec states | ✅ All 8 spec states present (+ PENDING, QUEUED, SUMMARY_READY as extras) |
-| `POST /meetings/{id}/intelligence` validates ownership + status | ✅ 403 + 409 confirmed in `meeting.py` |
-| Orchestrator failures → 500 without stack trace | ✅ Generic exception handler confirmed |
-| `/docs` documents `/intelligence` | ✅ Swagger auto-generates it |
-
-### 1.3 Reconciliation — `/intelligence` vs separate endpoints
-
-**Finding:** A single `/meetings/{id}/intelligence` endpoint exists in `backend/routes/meeting.py` (auth + status validated). A broken duplicate exists in `backend/routes/intelligence.py` — missing `HTTPException` import, **not** registered in `main.py`, dead code.
-
-**Action taken:** Added the missing import to `intelligence.py` to prevent future import errors if it is ever registered. **Not** registered in `main.py` — that is a human decision (see §9).
-
-### 1.4 Stage 1 fixes applied
-
-| Fix | File(s) | Migration |
-|---|---|---|
-| `meeting_chunks.token_count` added | `models/meeting_chunk.py` | `e5f6a7b8c9d0` |
-| `key_decisions.confidence` added | `models/key_decision.py` | `e5f6a7b8c9d0` |
-| `meeting_questions.citations` added | `models/meeting_question.py` | `e5f6a7b8c9d0` |
-| `users.is_admin` added (admin role flag) | `models/user.py` | `e5f6a7b8c9d0` |
-| `agent_output_cache` extended: `cache_hit`, `cache_key`, `cache_expiry` | `services/agents/memory.py` | `e5f6a7b8c9d0` |
-| `routes/intelligence.py` — missing `HTTPException` import fixed | `routes/intelligence.py` | — |
-
----
-
-## 2. Stage 2 — what was built <a name="stage-2-built"></a>
-
-### Module 1 — WebSocket event richness
-
-`backend/utils/events.py` — `publish_processing_event(meeting_id, event, progress)`.
-Redis channel: `meeting_progress:{id}`.
-Events fired from `pipeline.py`: `UPLOAD_STARTED`, `UPLOAD_FINISHED`, `PROCESSING`, `TRANSCRIBING`, `DIARIZING`, `OCR`, `LLM`, `CHUNKING`, `EMBEDDING`, `COMPLETED`.
-Never raises — a pub/sub failure never blocks the pipeline.
-
-### Module 2 — SSE for processing
-
-`GET /meetings/{id}/process/stream` — `backend/routes/sse.py`.
-Reuses proven SSE pattern from chat streaming. Returns `text/event-stream`.
-Closes after `COMPLETED`/`FAILED` event or 5 min idle timeout.
-
-### Module 3 — Admin dashboard
-
-`GET /admin/processing` — queued/processing/failed/retry counts.
-`GET /admin/cache` — agent_output_cache hit/miss stats with BS1 columns.
-All require `is_admin=True` → 403 otherwise.
-
-### Module 4 — Worker monitoring
-
-`GET /admin/workers` — Celery `control.inspect()` + Redis queue length.
-Returns empty list gracefully when Redis/Celery are unreachable (never 500).
-
-### Module 5 — Processing metrics table
-
-New table `processing_metrics` — per-meeting pipeline stage timings.
-Populated from `processing_logs` timestamps (no new instrumentation).
-ORM model: `backend/models/platform.py`.
-
-### Module 6 — Search & filter
-
-`GET /search?q=` — full-text across title/description/transcript.
-`GET /meetings/search?q=` — alias.
-`GET /meetings/filter?status=&from_date=&to_date=` — multi-filter.
-**Note:** `search_routes` is registered **before** `meeting_routes` in `main.py` — required so that literal paths `/meetings/search` and `/meetings/filter` are matched before the wildcard `GET /meetings/{meeting_id}`.
-
-### Module 7 — Rate limiting
-
-`backend/middleware/rate_limit.py` — slowapi, Redis-backed, fixed-window.
-Applied to: `POST /meetings/{id}/process` (5/min), `POST /meetings/{id}/upload` (10/hr), `POST /meetings/{id}/chat` (20/min), `POST /meetings/{id}/intelligence` (5/min).
-**Note:** `@limiter.limit()` requires a `Request` parameter in the function signature for async routes; auth routes (register/login) excluded because they predate this requirement. Adjust by adding `request: Request` to those handlers if needed.
-
-### Module 8 — API versioning
-
-All routers registered **twice**: once without prefix (backward compat) and once under `/api/v1`.
-Unprefixed routes are kept alive during transition — no breaking change to existing frontend or tests.
-Search routes registered first in both prefix blocks to avoid wildcard collision.
-
-### Module 9 — Logger namespaces
-
-`backend/core/logger.py` — `get_logger("request")`, `get_logger("orchestration")`, `get_logger("system")`, `get_logger("worker")`.
-Maps to `plenary.request`, `plenary.orchestration`, `plenary.system`, `plenary.worker`.
-
-### Module 10 — Admin stats & models
-
-`GET /admin/stats` — platform aggregate (users, meetings, tokens, costs, avg processing time).
-`GET /admin/models` — read-only list of configured models from settings. Same admin guard.
-
-### Backend Support 1 — Cache metadata
-
-Extended `agent_output_cache`: `cache_hit` (bool), `cache_key` (varchar 512), `cache_expiry` (timestamptz).
-
-### Backend Support 2 — Token usage
-
-New table `token_usage` (meeting_id, agent, tokens, model, timestamp).
-**Empty until teammate's Token Manager is integrated.**
-
-### Backend Support 3 — Cost tracking
-
-New table `ai_costs` (meeting_id, user_id, model, tokens, cost, latency, timestamp).
-Exposed via `GET /analytics/costs` and included in `GET /admin/stats`.
-**Empty until teammate's Cost Tracker is integrated.**
-
-### Backend Support 4 — Guardrail events
-
-New table `guardrail_events` (prompt_injection_flag, grounding_score, blocked, reason, raw_input).
-Pure storage plumbing — guardrails are reportedly injected already.
-
-### Backend Support 5 — Model routing metadata
-
-New table `model_routing_log` (selected_model, reason, latency, quality_score).
-**Empty until teammate's Model Router is implemented.**
-
-### Backend Support 6 — AI analytics dashboard
-
-`GET /analytics/models` — model performance from `model_routing_log`.
-`GET /analytics/cache` — cache hit/miss from `agent_output_cache`.
-`GET /analytics/tokens` — from `token_usage`.
-`GET /analytics/costs` — from `ai_costs`.
-All return valid empty responses when tables are empty (expected during teammate integration).
-
-### Backend Support 7 — AI configuration
-
-`GET /config`, `GET /config/{key}`, `PUT /config/{key}`.
-Stored in new table `ai_config`.
-Live-reloadable: `top_k` → `VECTOR_SEARCH_TOP_K`, `temperature` → `GROQ_TEMPERATURE`, `cache_ttl` → env `CACHE_TTL`.
-Restart-required: `context_size`.
-`PUT` never silently no-ops — `requires_restart` is clearly returned in response.
-
----
-
-## 3. Setup steps <a name="setup-steps"></a>
+## 1. Setup
 
 ```bash
-# 1. Checkout branch
-git fetch origin feature/phase3-5-backend-complete
 git checkout feature/phase3-5-backend-complete
-
-# 2. Install dependencies (venv must already exist)
 source venv/bin/activate
 pip install -r requirements.txt
 
-# 3. Apply migration (single new migration merges both heads + adds all new tables/columns)
+# Apply migration (adds all new columns + tables)
 python -m alembic upgrade head
-# Expected output: Running upgrade 58a7244215f6, c5bbaac15bb5 -> e5f6a7b8c9d0
+# Expected: Running upgrade 58a7244215f6, c5bbaac15bb5 -> e5f6a7b8c9d0
 
-# 4. Start the stack
-uvicorn backend.main:app --reload                              # API server
-celery -A backend.celery_app.celery_app worker --loglevel=info # Background worker
-redis-server                                                   # Redis (or use Docker)
+# Start stack (three separate terminals)
+uvicorn backend.main:app --reload
+celery -A backend.celery_app.celery_app worker --loglevel=info
+redis-server
 ```
-
-### Environment variables introduced in this branch
-
-No new **required** env vars. These are optional — defaults are safe:
-
-| Var | Default | Purpose |
-|---|---|---|
-| `CACHE_TTL` | `3600` | Agent cache TTL exposed via `GET /config/cache_ttl` |
-
-Existing vars used by new routes (must already be set):
-
-| Var | Used by |
-|---|---|
-| `REDIS_URL` | Rate limiter, WebSocket pub/sub, SSE, worker monitoring |
-| `GROQ_TEMPERATURE` | Live-read by `GET /config/temperature` |
-| `VECTOR_SEARCH_TOP_K` | Live-read by `GET /config/top_k` |
 
 ---
 
-## 4. Supabase / DB verification <a name="db-verification"></a>
+## 2. DB verification (Supabase / psql)
 
-Connect with `psql $DATABASE_URL` and run:
-
-```sql
--- Stage 1 gap-fix columns
-SELECT column_name, data_type FROM information_schema.columns
-  WHERE table_name='meeting_chunks'     AND column_name='token_count';
-SELECT column_name, data_type FROM information_schema.columns
-  WHERE table_name='key_decisions'      AND column_name='confidence';
-SELECT column_name, data_type FROM information_schema.columns
-  WHERE table_name='meeting_questions'  AND column_name='citations';
-SELECT column_name, data_type FROM information_schema.columns
-  WHERE table_name='users'              AND column_name='is_admin';
-SELECT column_name FROM information_schema.columns
-  WHERE table_name='agent_output_cache'
-    AND column_name IN ('cache_hit','cache_key','cache_expiry');
-
--- New Phase 5 tables (all should return rows)
-\d processing_metrics
-\d token_usage
-\d ai_costs
-\d guardrail_events
-\d model_routing_log
-\d ai_config
+```bash
+psql $DATABASE_URL
 ```
 
-Expected columns per table:
+### 2.1 Stage 1 gap columns — must all return 1 row each
 
-| Table | Columns |
-|---|---|
-| `processing_metrics` | id, meeting_id (FK→meetings), duration, transcription_time, diarization_time, ocr_time, embedding_time, llm_time, total_time, created_at |
-| `token_usage` | id, meeting_id (FK→meetings SET NULL), agent, tokens, model, timestamp |
-| `ai_costs` | id, meeting_id (FK→meetings SET NULL), user_id (FK→users SET NULL), model, tokens, cost, latency, timestamp |
-| `guardrail_events` | id, meeting_id, user_id, prompt_injection_flag, grounding_score, blocked, reason, raw_input, timestamp |
-| `model_routing_log` | id, meeting_id, selected_model, reason, latency, quality_score, timestamp |
-| `ai_config` | id, key (UNIQUE), value, description, requires_restart, updated_at, updated_by |
+```sql
+-- token_count added to meeting_chunks
+SELECT column_name, data_type FROM information_schema.columns
+  WHERE table_name = 'meeting_chunks' AND column_name = 'token_count';
+-- Expected: token_count | integer
 
-Verify migration head:
+-- confidence added to key_decisions
+SELECT column_name, data_type FROM information_schema.columns
+  WHERE table_name = 'key_decisions' AND column_name = 'confidence';
+-- Expected: confidence | double precision
+
+-- citations added to meeting_questions
+SELECT column_name, data_type FROM information_schema.columns
+  WHERE table_name = 'meeting_questions' AND column_name = 'citations';
+-- Expected: citations | text
+
+-- is_admin added to users
+SELECT column_name, data_type FROM information_schema.columns
+  WHERE table_name = 'users' AND column_name = 'is_admin';
+-- Expected: is_admin | boolean
+
+-- agent_output_cache BS1 columns
+SELECT column_name FROM information_schema.columns
+  WHERE table_name = 'agent_output_cache'
+    AND column_name IN ('cache_hit', 'cache_key', 'cache_expiry');
+-- Expected: 3 rows returned
+```
+
+### 2.2 New Phase 5 tables — must all exist
+
+```sql
+\d processing_metrics
+-- Expected columns: id, meeting_id, duration, transcription_time, diarization_time,
+--                   ocr_time, embedding_time, llm_time, total_time, created_at
+
+\d token_usage
+-- Expected columns: id, meeting_id, agent, tokens, model, timestamp
+
+\d ai_costs
+-- Expected columns: id, meeting_id, user_id, model, tokens, cost, latency, timestamp
+
+\d guardrail_events
+-- Expected columns: id, meeting_id, user_id, prompt_injection_flag, grounding_score,
+--                   blocked, reason, raw_input, timestamp
+
+\d model_routing_log
+-- Expected columns: id, meeting_id, selected_model, reason, latency, quality_score, timestamp
+
+\d ai_config
+-- Expected columns: id, key (UNIQUE), value, description, requires_restart,
+--                   updated_at, updated_by
+```
+
+### 2.3 Migration head
 
 ```bash
 python -m alembic current
@@ -255,207 +94,308 @@ python -m alembic current
 
 ---
 
-## 5. Swagger verification <a name="swagger-verification"></a>
+## 3. Swagger verification
 
-Open `http://localhost:8000/docs`.
+Open `http://localhost:8000/docs` — confirm all groups appear:
+**Admin**, **Analytics**, **Config**, **Search**, **SSE**, **Meetings**, **Processing**, **Chat**, **Authentication**
 
-### New endpoints — success and error cases
+All routes exist under both `/` and `/api/v1/` prefix.
 
-#### Admin (all require `is_admin=True`)
-
-| Endpoint | Method | Success | Error |
-|---|---|---|---|
-| `/admin/processing` | GET | `200 {queued_count, processing_count, failed_count, retry_count, total_processed}` | `401` no auth · `403` non-admin |
-| `/admin/cache` | GET | `200 {total_entries, hit_count, miss_count, hit_rate, unique_meetings, unique_capabilities, cache_hit_count, cache_miss_count}` | `403` |
-| `/admin/workers` | GET | `200 {workers:[], total_workers:0, queue_length:0}` (empty when Celery down — not 500) | `403` |
-| `/admin/stats` | GET | `200 {total_users, total_meetings, total_processed, total_failed, total_tokens_used, total_cost_usd, avg_processing_time_seconds}` | `403` |
-| `/admin/models` | GET | `200 {models:[{model_name, model_type, configured, description}]}` | `403` |
-
-#### Analytics (no auth required — aggregate read-only)
-
-| Endpoint | Method | Success | Note |
-|---|---|---|---|
-| `/analytics/models` | GET | `200 [{model_name, call_count, avg_latency, avg_quality_score, last_used}]` | Empty list until Model Router wired |
-| `/analytics/cache` | GET | `200 {total_entries, hit_count, miss_count, hit_rate, by_capability:{}}` | |
-| `/analytics/tokens` | GET | `200 {total_tokens:0, by_model:{}, by_agent:{}, latest_entry:null}` | Empty until Token Manager wired |
-| `/analytics/costs` | GET | `200 {total_cost_usd:0.0, by_model:{}, by_user:{}, latest_entry:null}` | Empty until Cost Tracker wired |
-
-#### Config (no auth required — intentional for hot-reload use)
-
-| Endpoint | Method | Success | Error |
-|---|---|---|---|
-| `/config` | GET | `200 {config:{}}` (empty until keys written) | — |
-| `/config/top_k` | GET | `200 {key:"top_k", value:"5", requires_restart:false}` | `404` unknown key |
-| `/config/top_k` | PUT `{"value":"15"}` | `200 {key:"top_k", value:"15", requires_restart:false}` | `400` out of range · `404` unknown key |
-| `/config/context_size` | PUT `{"value":"8192"}` | `200 {requires_restart:true}` — **restart needed** | `400` invalid |
-
-#### Search (requires auth, own meetings only)
-
-| Endpoint | Method | Success | Error |
-|---|---|---|---|
-| `/search?q=budget` | GET | `200 {results:[], total:0, query:"budget"}` | `401` no auth |
-| `/meetings/search?q=budget` | GET | same as `/search` | `401` |
-| `/meetings/filter?status=completed` | GET | `200 {results:[], total:0, filters:{status:"completed"}}` | `401` |
-
-#### SSE
-
-| Endpoint | Method | Response |
-|---|---|---|
-| `/meetings/{id}/process/stream` | GET | `200 text/event-stream` — stream closes after `COMPLETED`/`FAILED` or 5 min idle |
-
-#### /api/v1 versions
-
-All of the above also respond identically under `/api/v1/` prefix.
-
----
-
-## 6. Test commands and expected counts <a name="test-commands"></a>
-
-All commands verified in this session against the actual codebase.
-
-### Install test dependencies (once)
+### 3.1 Auth
 
 ```bash
-pip install -r requirements.txt
-# pytest-cov==5.0.0 and pytest-mock==3.14.0 are now pinned in requirements.txt
-```
+# Register
+curl -s -X POST http://localhost:8000/register \
+  -H "Content-Type: application/json" \
+  -d '{"full_name":"Test User","email":"test@test.com","password":"pass1234"}'
+# Expected: 201 {"id":1,"full_name":"Test User","email":"test@test.com",...}
 
-### Run the full suite
-
-```bash
-python -m pytest backend/tests/ -q
-# Expected: 270 passed, 14 skipped, 1-2 xfailed, 1 xpassed, 0 failed
-```
-
-### Run with strict DeprecationWarning promotion (CI-safe)
-
-```bash
-python -m pytest backend/tests/ -W error::DeprecationWarning -q
-# Expected: 270 passed, 14 skipped, 0 failed, 0 collection errors
-# One cosmetic StarletteDeprecationWarning line may appear — it is printed
-# by starlette at module import time before our filters apply. It does NOT
-# count as a test failure and does NOT affect the exit code (exits 0).
-```
-
-### Run with coverage report
-
-```bash
-python -m pytest backend/tests/ --cov=backend --cov-report=term-missing -q
-# Expected: 270 passed, 14 skipped, 0 failed
-# Overall coverage: ~68% (AI pipeline stages excluded — require real models)
-```
-
-### Phase 5 tests only
-
-```bash
-python -m pytest backend/tests/test_phase5_platform.py -v
-# Expected: all PASSED (57 tests); 2 SSE tests are xfail (infra limitation)
-```
-
-### Phase 2 integration tests only (regression)
-
-```bash
-python -m pytest backend/tests/test_phase2_integration.py -v
-# Expected: all 35 PASSED
-```
-
-### Agent tests only
-
-```bash
-python -m pytest backend/tests/agents/ -q
-# Expected: all PASSED (183 tests)
-```
-
-### Notes on skipped / xfail
-
-- **14 skipped** — AI pipeline tests that require real model files / GPU; skipped via `@pytest.mark.skipif(AI_PROVIDER != "real", ...)`.
-- **1–2 xfailed** — SSE tests: asyncpg connection pool teardown fires when the SSE streaming response finishes inside the test client context. Not a code bug; passes against a live server.
-- **1 xpassed** — same SSE group; one of the two SSE tests passes even in the SQLite test environment.
-
----
-
-## 7. Known incomplete — depends on teammate <a name="known-incomplete"></a>
-
-The following will return empty/zero data until AI-side integration is complete. **These are not backend bugs.**
-
-| Table / endpoint | Reason | What to expect |
-|---|---|---|
-| `token_usage` / `/analytics/tokens` | Token Manager "config exists, not fully integrated" per teammate | `total_tokens: 0`, `by_model: {}` |
-| `ai_costs` / `/analytics/costs` / `/admin/stats.total_cost_usd` | Cost Tracker "flag enabled, implementation skeletal" per teammate | `total_cost_usd: 0.0` |
-| `model_routing_log` / `/analytics/models` | Model Router "Not implemented" per teammate | empty list `[]` |
-| `guardrail_events` | Guardrails "Injected" per teammate but no event emission wired yet | empty table |
-| `processing_metrics` | Populated by analytics service from `processing_logs` — no write path wired yet | empty table until populated |
-
----
-
-## 8. Cross-machine reproduction <a name="cross-machine"></a>
-
-On a second machine (fresh clone):
-
-```bash
-# 1. Clone and checkout
-git clone <repo>
-cd plenary-ai
-git checkout feature/phase3-5-backend-complete
-git log --oneline -1   # note this commit hash
-
-# 2. Set up env
-cp .env.example .env   # fill in DATABASE_URL, REDIS_URL, GROQ_API_KEY, etc.
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-
-# 3. Migrate
-python -m alembic current  # should show e5f6a7b8c9d0 (head)
-python -m alembic upgrade head  # no-op if already at head
-
-# 4. Run tests
-python -m pytest backend/tests/ -q
-# Expect: 270 passed, 14 skipped, ~2 xfail/xpass, 0 failed
-
-# 5. Start server and spot-check Swagger
-uvicorn backend.main:app --reload
-# Open http://localhost:8000/docs
-# Confirm: /admin/*, /analytics/*, /config/*, /search, /meetings/filter
-#          all appear under both / and /api/v1/ tag groups
-
-# 6. Smoke-test key endpoints manually
-curl -s http://localhost:8000/analytics/tokens | python -m json.tool
-# Expected: {"total_tokens": 0, "by_model": {}, "by_agent": {}, "latest_entry": null}
-
-curl -s http://localhost:8000/config/top_k | python -m json.tool
-# Expected: {"key": "top_k", "value": "5", "requires_restart": false, ...}
-
-# 7. Verify admin blocks non-admin
+# Login → save token
 TOKEN=$(curl -s -X POST http://localhost:8000/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"user@test.com","password":"..."}' | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
-curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8000/admin/stats
-# Expected: {"detail": "Admin privileges required"}  (403)
+  -d '{"email":"test@test.com","password":"pass1234"}' \
+  | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+
+# Duplicate email → 400
+curl -s -X POST http://localhost:8000/register \
+  -H "Content-Type: application/json" \
+  -d '{"full_name":"Test","email":"test@test.com","password":"pass1234"}'
+# Expected: 400 {"detail":"Email already registered"}
+
+# Bad credentials → 401
+curl -s -X POST http://localhost:8000/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@test.com","password":"wrong"}'
+# Expected: 401 {"detail":"Invalid email or password"}
+```
+
+### 3.2 Meetings (Phase 3 — existing)
+
+```bash
+# Create meeting
+curl -s -X POST http://localhost:8000/meetings \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Q3 Review","description":"Quarterly sync"}'
+# Expected: 201 {"id":1,"title":"Q3 Review","status":"uploaded",...}
+
+# List meetings
+curl -s http://localhost:8000/meetings \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 200 [{"id":1,...}]
+
+# All 7 read endpoints return 200+[] before processing
+for ep in transcript ocr summary action-items key-decisions questions chunks; do
+  curl -s http://localhost:8000/meetings/1/$ep \
+    -H "Authorization: Bearer $TOKEN" | python -c "import sys,json; d=json.load(sys.stdin); print('$ep:', d.get('total',0), 'items')"
+done
+# Expected: each prints 0 items
+
+# Other user's meeting → 403
+curl -s http://localhost:8000/meetings/1 \
+  -H "Authorization: Bearer $OTHER_TOKEN"
+# Expected: 403 {"detail":"Not authorized to access this meeting"}
+```
+
+### 3.3 Processing & intelligence (Phase 4 — existing)
+
+```bash
+# Enqueue processing (file must be uploaded first)
+curl -s -X POST http://localhost:8000/meetings/1/process \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 202 {"meeting_id":1,"task_id":"...","status":"queued","message":"..."}
+
+# Poll status
+curl -s http://localhost:8000/meetings/1/status \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 200 {"meeting_id":1,"status":"queued","progress":0,...}
+
+# Intelligence before processing complete → 409
+curl -s -X POST http://localhost:8000/meetings/1/intelligence \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"capabilities":["summarizer"]}'
+# Expected: 409 {"detail":"Meeting processing is not complete yet..."}
+
+# No auth → 401 on all processing endpoints
+curl -s http://localhost:8000/meetings/1/status
+# Expected: 401 {"detail":"Not authenticated"}
+```
+
+### 3.4 SSE processing stream (Phase 5 — new)
+
+```bash
+# Stream events for a meeting being processed
+curl -N -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8000/meetings/1/process/stream
+# Expected: text/event-stream with events like:
+#   event: TRANSCRIBING
+#   data: {"event":"TRANSCRIBING","progress":20,"meeting_id":1,"error":null,"timestamp":"..."}
+#
+#   event: COMPLETED
+#   data: {"event":"COMPLETED","progress":100,...}
+#
+# Stream closes automatically after COMPLETED or FAILED.
+# No auth → 401
+```
+
+### 3.5 Search & filter (Phase 5 — new)
+
+```bash
+# Full-text search
+curl -s "http://localhost:8000/search?q=quarterly" \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 200 {"results":[{"id":1,"title":"Q3 Review",...}],"total":1,"query":"quarterly"}
+
+# No match
+curl -s "http://localhost:8000/search?q=zzznomatch" \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 200 {"results":[],"total":0,"query":"zzznomatch"}
+
+# Filter by status
+curl -s "http://localhost:8000/meetings/filter?status=completed" \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 200 {"results":[...],"total":N,"filters":{"status":"completed"}}
+
+# Filter no params → returns all user's meetings
+curl -s "http://localhost:8000/meetings/filter" \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 200 {"results":[...],"total":N,"filters":{}}
+
+# No auth → 401
+curl -s "http://localhost:8000/search?q=test"
+# Expected: 401 {"detail":"Not authenticated"}
+
+# /api/v1 prefix works identically
+curl -s "http://localhost:8000/api/v1/search?q=quarterly" \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: same response as unprefixed
+```
+
+### 3.6 Admin endpoints (Phase 5 — new, requires is_admin=True)
+
+```bash
+# Set a user as admin in DB first:
+# UPDATE users SET is_admin = true WHERE email = 'test@test.com';
+# Then re-login to get a new token with the updated user state.
+
+ADMIN_TOKEN=$(curl -s -X POST http://localhost:8000/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@test.com","password":"pass1234"}' \
+  | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+
+# Processing dashboard
+curl -s http://localhost:8000/admin/processing \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | python -m json.tool
+# Expected: {"queued_count":0,"processing_count":0,"failed_count":0,
+#             "retry_count":0,"total_processed":0}
+
+# Cache stats
+curl -s http://localhost:8000/admin/cache \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | python -m json.tool
+# Expected: {"total_entries":0,"unique_meetings":0,"unique_capabilities":0,
+#             "cache_hit_count":0,"cache_miss_count":0,"hit_rate":0.0}
+
+# Worker status (empty when Celery not connected — never 500)
+curl -s http://localhost:8000/admin/workers \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | python -m json.tool
+# Expected: {"workers":[],"total_workers":0,"queue_length":0}
+
+# Platform stats
+curl -s http://localhost:8000/admin/stats \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | python -m json.tool
+# Expected: {"total_users":1,"total_meetings":1,"total_processed":0,
+#             "total_failed":0,"total_tokens_used":0,"total_cost_usd":0.0,
+#             "avg_processing_time_seconds":0.0}
+
+# Configured models (read-only)
+curl -s http://localhost:8000/admin/models \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | python -m json.tool
+# Expected: {"models":[{"model_name":"...", "model_type":"whisper","configured":true,...},
+#                       {"model_type":"llm",...}, ...]}
+
+# Non-admin blocked → 403
+curl -s http://localhost:8000/admin/stats \
+  -H "Authorization: Bearer $TOKEN"
+# Expected: 403 {"detail":"Admin privileges required"}
+
+# No auth → 401
+curl -s http://localhost:8000/admin/stats
+# Expected: 401 {"detail":"Not authenticated"}
+```
+
+### 3.7 Analytics endpoints (Phase 5 — new)
+
+```bash
+# All return valid empty shapes before data is written by AI-side systems.
+
+curl -s http://localhost:8000/analytics/tokens | python -m json.tool
+# Expected: {"total_tokens":0,"by_model":{},"by_agent":{},"latest_entry":null}
+# NOTE: stays zero until teammate's Token Manager writes to token_usage table
+
+curl -s http://localhost:8000/analytics/costs | python -m json.tool
+# Expected: {"total_cost_usd":0.0,"by_model":{},"by_user":{},"latest_entry":null}
+# NOTE: stays zero until teammate's Cost Tracker writes to ai_costs table
+
+curl -s http://localhost:8000/analytics/cache | python -m json.tool
+# Expected: {"total_entries":0,"hit_count":0,"miss_count":0,"hit_rate":0.0,"by_capability":{}}
+
+curl -s http://localhost:8000/analytics/models | python -m json.tool
+# Expected: []
+# NOTE: stays empty until teammate's Model Router writes to model_routing_log table
+```
+
+### 3.8 Config endpoints (Phase 5 — new)
+
+```bash
+# Read all (empty until keys are PUT'd)
+curl -s http://localhost:8000/config | python -m json.tool
+# Expected: {"config":{}}
+
+# Read a specific live key (reads live from settings, no DB row needed)
+curl -s http://localhost:8000/config/top_k | python -m json.tool
+# Expected: {"key":"top_k","value":"5","description":"...","requires_restart":false}
+
+curl -s http://localhost:8000/config/temperature | python -m json.tool
+# Expected: {"key":"temperature","value":"0.7","requires_restart":false}
+
+# Update a live-reloadable key (takes effect immediately)
+curl -s -X PUT http://localhost:8000/config/top_k \
+  -H "Content-Type: application/json" \
+  -d '{"value":"15"}' | python -m json.tool
+# Expected: {"key":"top_k","value":"15","requires_restart":false}
+
+# Update a restart-required key (stored but flagged)
+curl -s -X PUT http://localhost:8000/config/context_size \
+  -H "Content-Type: application/json" \
+  -d '{"value":"8192"}' | python -m json.tool
+# Expected: {"key":"context_size","value":"8192","requires_restart":true}
+# NOTE: server must be restarted for context_size to take effect
+
+# Invalid value → 400
+curl -s -X PUT http://localhost:8000/config/top_k \
+  -H "Content-Type: application/json" \
+  -d '{"value":"999"}'
+# Expected: 400 {"detail":"Invalid value for 'top_k': ..."}
+
+# Unknown key → 404
+curl -s http://localhost:8000/config/nonexistent
+# Expected: 404 {"detail":"Configuration key 'nonexistent' not found"}
 ```
 
 ---
 
-## 9. Sign-off checklist <a name="sign-off"></a>
+## 4. Test commands
 
-### Technical (done in this session — verified)
+```bash
+# Full suite
+python -m pytest backend/tests/ -q
+# Expected: 270 passed, 14 skipped, 0 failed
 
-- [x] Branch `feature/phase3-5-backend-complete` created
-- [x] Migration `e5f6a7b8c9d0` applied — idempotent, additive only
-- [x] All 6 new tables created in DB
-- [x] All 5 Stage 1 gap columns added
-- [x] `backend/models/platform.py` — 6 new ORM models
-- [x] `backend/utils/events.py` — Redis pub/sub publisher
-- [x] `backend/routes/admin.py` — 5 admin endpoints
-- [x] `backend/routes/analytics.py` — 4 analytics endpoints
-- [x] `backend/routes/config.py` — 3 config endpoints
-- [x] `backend/routes/search.py` — 3 search/filter endpoints
-- [x] `backend/routes/sse.py` — SSE streaming endpoint
-- [x] `backend/core/logger.py` — 4 named logger namespaces
-- [x] `backend/middleware/rate_limit.py` — slowapi rate limiter
-- [x] `main.py` — all routers registered with and without `/api/v1`
-- [x] `main.py` — `search_routes` registered before `meeting_routes` (route order fix)
-- [x] Pydantic v2 `class Config` deprecation warnings eliminated
-- [x] `backend/routes/processing.py` — `process_meeting` import restored
-- [x] `requirements.txt` — `slowapi`, `passlib`, `bcrypt`, `limits`, `pytest-mock` pinned
-- [x] `backend/tests/test_phase5_platform.py` — 57 new tests, 0 failures
-- [x] Full suite: **270 passed, 14 skipped, 0 failed** (verified this session)
+# With strict DeprecationWarning promotion (CI gate)
+python -m pytest backend/tests/ -W error::DeprecationWarning -q
+# Expected: 270 passed, 14 skipped, 0 failed, 0 collection errors
+# One cosmetic StarletteDeprecationWarning line may print — not a failure, exit 0.
+
+# With coverage
+python -m pytest backend/tests/ --cov=backend --cov-report=term-missing -q
+# Expected: 270 passed, 14 skipped, 0 failed · TOTAL ~68% coverage
+# (AI pipeline stages excluded — require real GPU models)
+
+# Phase 5 only
+python -m pytest backend/tests/test_phase5_platform.py -v
+# Expected: 57 tests, all PASSED
+# 2 SSE tests marked xfail — asyncpg teardown in test env, not a code bug
+
+# Phase 2 regression check
+python -m pytest backend/tests/test_phase2_integration.py -v
+# Expected: 35 tests, all PASSED
+
+# Agents only
+python -m pytest backend/tests/agents/ -q
+# Expected: 183 tests, all PASSED
+```
+
+---
+
+## 5. Known incomplete — not backend bugs
+
+These endpoints and tables will return empty/zero data until AI-side integration finishes:
+
+| Item | Waiting on | Expected response now |
+|---|---|---|
+| `/analytics/tokens` · `token_usage` table | Teammate's Token Manager (currently skeletal) | `total_tokens: 0` |
+| `/analytics/costs` · `ai_costs` table | Teammate's Cost Tracker (currently skeletal) | `total_cost_usd: 0.0` |
+| `/analytics/models` · `model_routing_log` table | Teammate's Model Router (not implemented) | `[]` |
+| `guardrail_events` table | Guardrails injected but no event emission wired | empty table |
+| `processing_metrics` table | No write path built yet — computed from `processing_logs` | empty table |
+
+---
+
+## 6. Open human decisions
+
+- **`summaries` schema** — single `summary` column vs separate `executive_summary` + `meeting_summary`?
+- **`/intelligence` vs separate endpoints** — keep single entry point or add `/summarize`, `/actions`, etc.?
+- **Delete `routes/intelligence.py`** — dead duplicate, not registered in `main.py`
+- **Rate-limit values** — `5/min` on intelligence may be too tight; set per actual usage tolerance
+- **`/api/v1` hard cutover** — when to remove unprefixed aliases; coordinate with frontend first
