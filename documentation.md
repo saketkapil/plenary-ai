@@ -408,3 +408,212 @@ Define the product/compliance requirement first:
 - [x] `deleted_at` column added to all 9 entity tables; Pydantic schemas safe (no `extra="forbid"` found).
 
 ---
+
+---
+
+## How to Verify Phase 2 Changes — Teammate Checklist
+
+This section tells you exactly which tests to run, which commands to use, and what to look for to confirm the Phase 2 (FDB-1→13) changes are working correctly in your environment.
+
+### Prerequisites
+
+Make sure you have:
+- Python 3.11+ with the project virtual environment activated
+- `.env` file in `plenary-ai/` with a valid `DATABASE_URL` pointing to your Supabase project
+- All dependencies installed: `pip install -r requirements.txt`
+- Alembic installed and reachable: `alembic --version`
+
+---
+
+### Step 1 — Check out the branch
+
+```bash
+cd plenary-ai
+git fetch origin
+git checkout fix-database
+git log --oneline -3
+# Should show: c56f5ec fix(FDB-1→13): Phase 2 safe fixes + design proposals
+```
+
+---
+
+### Step 2 — Apply the migrations
+
+The Phase 2 migration adds `deleted_at TIMESTAMPTZ NULL` to 9 tables. Run:
+
+```bash
+cd plenary-ai
+alembic upgrade heads
+```
+
+Expected output — you should see exactly this migration applied (others may already be at head):
+```
+INFO  [alembic.runtime.migration] Running upgrade d9b307f370c1 -> e1f2a3b4c5d6, add_deleted_at_soft_delete_column
+```
+
+If it says `Running upgrade ... -> e1f2a3b4c5d6` and exits with no errors, the migration succeeded.
+
+**Verify in Supabase SQL Editor** — paste for each table that matters most:
+```sql
+-- Check meetings table has the new column
+SELECT column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_name = 'meetings' AND column_name = 'deleted_at';
+-- Expected: 1 row — deleted_at | timestamp with time zone | YES
+
+-- Quick check across all 9 tables at once
+SELECT table_name, column_name
+FROM information_schema.columns
+WHERE column_name = 'deleted_at'
+  AND table_name IN (
+    'meetings','transcripts','ocr_results','meeting_chunks',
+    'summaries','action_items','key_decisions',
+    'meeting_questions','processing_logs'
+  )
+ORDER BY table_name;
+-- Expected: 9 rows, one per table
+```
+
+**Idempotency check** — run the migration a second time to confirm it's a no-op:
+```bash
+alembic upgrade heads
+# Expected: No "Running upgrade" lines printed — all heads already current
+```
+
+---
+
+### Step 3 — Run the full test suite
+
+There are two test locations. Run both:
+
+```bash
+# Suite A — Phase 3 tests (vector store, chunker, embeddings, chat)
+# These run against the live Supabase DB using your .env DATABASE_URL
+cd plenary-ai
+python3 -m pytest tests/test_phase3.py -v
+
+# Expected: 29 passed
+```
+
+```bash
+# Suite B — Phase 2 integration + unit tests (processing lifecycle,
+#            status transitions, retry, logs, storage, AI pipeline)
+# These run against SQLite in-memory — no Supabase connection needed
+python3 -m pytest backend/tests/ -v
+
+# Expected: 215 passed, 14 skipped (skipped = real-AI tests that need
+#            Groq/Supabase secrets set — safe to ignore)
+```
+
+Run both together for a single pass/fail signal:
+```bash
+python3 -m pytest tests/ backend/tests/ -v --tb=short 2>&1 | tail -5
+# Expected: 244 passed, 14 skipped
+```
+
+---
+
+### Step 4 — Spot-check the specific Phase 2 changes
+
+#### FDB-4 — Connection pool settings
+
+Open `backend/database/database.py` and confirm both engines have these four settings:
+```python
+pool_size=5
+max_overflow=10
+pool_timeout=30
+pool_recycle=1800
+```
+Both `create_async_engine(...)` and `create_engine(...)` (sync for Celery) must have them.
+
+#### FDB-8 — Migration idempotency
+
+Open each of these three migration files and confirm the guards:
+
+- `alembic/versions/1457aaa5273a_create_ai_storage_tables.py`
+  → every `op.create_table(...)` call has `if_not_exists=True`
+  → every `op.create_index(...)` call has `if_not_exists=True`
+
+- `alembic/versions/27cbe61817bc_add_upload_fields_to_meetings.py`
+  → `upgrade()` uses `op.execute("""ALTER TABLE meetings ADD COLUMN IF NOT EXISTS ...`)` — not `op.add_column()`
+
+- `alembic/versions/0fb700c8f8dc_extend_meeting_processing_lifecycle.py`
+  → same pattern — raw DDL with `ADD COLUMN IF NOT EXISTS`
+
+#### FDB-9 — SQLite divergence documented
+
+Open `backend/database/database.py`, find the line `_is_sqlite = DATABASE_URL.startswith("sqlite")`.
+Immediately below it you should see a long comment block titled `FDB-9 — SQLite / Postgres test-production parity gap` listing 7 numbered divergence points.
+
+#### FDB-10 — deleted_at column in models
+
+Open any model file, e.g. `backend/models/meeting.py`. You should see:
+```python
+deleted_at = Column(DateTime(timezone=True), nullable=True, default=None)
+```
+Confirm it is present but there is **no** `WHERE deleted_at IS NULL` filter anywhere in routes or services — existing query behavior is unchanged.
+
+```bash
+# Quick grep to confirm no filtering is wired yet
+grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#\|docstring\|test"
+# Expected: zero matches (only model column declarations, not query filters)
+```
+
+---
+
+### Step 5 — Start the app and check Swagger
+
+```bash
+# Start the server
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Open `http://localhost:8000/docs` and confirm:
+- All existing endpoints are still listed (`/meetings`, `/meetings/{id}`, `/meetings/{id}/process`, etc.)
+- `GET /meetings` returns the same response shape as before — `deleted_at` does **not** appear in the response body (it's not in any Pydantic response schema)
+- No 500 errors on startup
+
+---
+
+### Step 6 — Confirm pool settings don't exceed Supabase limits
+
+Check your Supabase dashboard: **Database → Settings → Connection Pooling**.
+
+The relevant limit is the **Direct connection** row (not the pooler). The current settings (5 connections per worker process + 10 overflow = 15 max per process) are safe for any Supabase plan:
+- Free plan: 60 connection limit → safe for up to 4 concurrent worker processes
+- Pro plan: 100 connection limit → safe for up to 6 concurrent worker processes
+
+If you are running more workers than that, lower `pool_size` accordingly in `database.py`.
+
+---
+
+## Quick-Reference Command Sheet (Phase 2)
+
+```bash
+# Apply all migrations (includes Phase 2 deleted_at migration)
+alembic upgrade heads
+
+# Run Phase 3 tests (needs live Supabase DB in .env)
+python3 -m pytest tests/test_phase3.py -v
+
+# Run Phase 2 integration + unit tests (SQLite, no Supabase needed)
+python3 -m pytest backend/tests/ -v
+
+# Run everything at once
+python3 -m pytest tests/ backend/tests/ -v --tb=short
+
+# Confirm deleted_at column exists across all 9 entity tables (Supabase SQL Editor)
+SELECT table_name FROM information_schema.columns
+WHERE column_name = 'deleted_at'
+  AND table_name IN ('meetings','transcripts','ocr_results','meeting_chunks',
+    'summaries','action_items','key_decisions','meeting_questions','processing_logs')
+ORDER BY table_name;
+-- Expected: 9 rows
+
+# Confirm no soft-delete filtering is wired yet
+grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#"
+
+# Start the dev server
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+# Swagger UI: http://localhost:8000/docs
+```
