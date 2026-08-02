@@ -22,7 +22,7 @@ class OCRResult(Base):
     id = Column(Integer, primary_key=True, index=True)
     meeting_id = Column(Integer, ForeignKey("meetings.id"), nullable=False)
 
-    frame_timestamp = Column(Float, nullable=True)   # seconds from start
+    frame_timestamp = Column(Float, nullable=True)  # seconds from start
     text = Column(Text, nullable=True)
     confidence = Column(Float, nullable=True)
 
@@ -33,5 +33,11 @@ class OCRResult(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    # Soft-delete (FDB-10) — column only, no filtering wired yet.
+    # See documentation.md § FDB-10 Proposal before enabling query filtering.
+    deleted_at = Column(DateTime(timezone=True), nullable=True, default=None)
+
     # Relationship back to Meeting
-    meeting = relationship("Meeting", back_populates="ocr_results")
+    # Note: The Meeting model renamed this relationship to ocr_result_rows
+    # to avoid conflict with the ocr_results TEXT column.
+    meeting = relationship("Meeting", back_populates="ocr_result_rows")

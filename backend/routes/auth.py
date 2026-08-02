@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.database.database import get_db
+from backend.database.database import get_db, db_execute, db_commit, db_refresh
 from backend.models.user import User
 from backend.schemas.user import UserCreate, UserLogin, UserResponse
 from backend.utils.security import hash_password, verify_password
@@ -24,7 +24,7 @@ router = APIRouter(tags=["Authentication"])
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register(user_in: UserCreate, db: AsyncSession = Depends(get_db)):
     # Duplicate email check
-    result = await db.execute(select(User).filter(User.email == user_in.email))
+    result = await db_execute(db, select(User).filter(User.email == user_in.email))
     existing_user = result.scalars().first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -35,14 +35,14 @@ async def register(user_in: UserCreate, db: AsyncSession = Depends(get_db)):
         password_hash=hash_password(user_in.password),
     )
     db.add(new_user)
-    await db.commit()
-    await db.refresh(new_user)  # populate new_user.id and new_user.created_at
+    await db_commit(db)
+    await db_refresh(db, new_user)  # populate new_user.id and new_user.created_at
     return new_user
 
 
 @router.post("/login")
 async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).filter(User.email == credentials.email))
+    result = await db_execute(db, select(User).filter(User.email == credentials.email))
     user = result.scalars().first()
 
     # Deliberately vague error message — don't reveal whether the email

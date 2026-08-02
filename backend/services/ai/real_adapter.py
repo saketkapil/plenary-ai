@@ -116,6 +116,7 @@ Rules:
 # Helper: Groq client
 # ---------------------------------------------------------------------------
 
+
 def _call_groq(system: str, user_content: str, label: str) -> str:
     """
     Call Groq and return the assistant message content.
@@ -153,6 +154,7 @@ def _call_groq(system: str, user_content: str, label: str) -> str:
 # RealAI adapter
 # ---------------------------------------------------------------------------
 
+
 class RealAI(AIInterface):
     """
     Production AI implementation backed by:
@@ -180,18 +182,21 @@ class RealAI(AIInterface):
     def _get_transcription_svc(self):
         if self._transcription_svc is None:
             from backend.services.ai.transcription import TranscriptionService
+
             self._transcription_svc = TranscriptionService()
         return self._transcription_svc
 
     def _get_diarization_svc(self):
         if self._diarization_svc is None:
             from backend.services.ai.diarization import SpeakerDiarizationService
+
             self._diarization_svc = SpeakerDiarizationService()
         return self._diarization_svc
 
     def _get_ocr_svc(self):
         if self._ocr_svc is None:
             from backend.services.ai.ocr import OCRService
+
             self._ocr_svc = OCRService()
         return self._ocr_svc
 
@@ -223,7 +228,8 @@ class RealAI(AIInterface):
         # Use a temporary workspace scoped to this call (meeting_id not
         # available here, so use a UUID-derived placeholder).
         import uuid
-        ws_id = abs(hash(file_path)) % (10 ** 6)
+
+        ws_id = abs(hash(file_path)) % (10**6)
 
         with TempWorkspace(meeting_id=ws_id) as ws:
             # 1. Download file
@@ -237,6 +243,7 @@ class RealAI(AIInterface):
             # 2. Preprocess audio
             try:
                 from backend.services.ai.preprocessing import AudioPreprocessor
+
                 preprocessor = AudioPreprocessor()
                 preprocessing = preprocessor.process(source_path, ws.path)
             except Exception as exc:
@@ -247,6 +254,7 @@ class RealAI(AIInterface):
             # 3. Transcribe with Whisper
             try:
                 from pathlib import Path as _Path
+
                 svc = self._get_transcription_svc()
                 audio_path = _Path(preprocessing.processed_path)
                 segments_hint = preprocessing.segments or None
@@ -264,11 +272,13 @@ class RealAI(AIInterface):
             try:
                 dz_svc = self._get_diarization_svc()
                 from pathlib import Path as _Path
+
                 diarization = dz_svc.diarize(_Path(preprocessing.processed_path))
             except Exception as exc:
                 logger.warning(
                     "[RealAI.transcribe_audio] Diarization failed (%s) — "
-                    "continuing without speaker labels", exc
+                    "continuing without speaker labels",
+                    exc,
                 )
 
             # 5. Merge diarization into transcript (if available)
@@ -281,7 +291,8 @@ class RealAI(AIInterface):
                 except Exception as exc:
                     logger.warning(
                         "[RealAI.transcribe_audio] Diarization merge failed (%s) — "
-                        "falling back to no speaker labels", exc
+                        "falling back to no speaker labels",
+                        exc,
                     )
                     speaker_segments = []
             else:
@@ -301,7 +312,8 @@ class RealAI(AIInterface):
         StorageException — raised if the file cannot be downloaded.
         """
         import uuid
-        ws_id = abs(hash(file_path + "ocr")) % (10 ** 6)
+
+        ws_id = abs(hash(file_path + "ocr")) % (10**6)
 
         with TempWorkspace(meeting_id=ws_id) as ws:
             try:
@@ -313,8 +325,20 @@ class RealAI(AIInterface):
 
             try:
                 from backend.services.ai.models import OCRResult as InternalOCRResult
+
                 svc = self._get_ocr_svc()
                 ocr_result = svc.extract(source_path, ws.subdir("ocr"))
+            except RuntimeError as exc:
+                # No OCR engine installed — degrade gracefully with empty result.
+                # OCR is non-critical for audio/video meetings; transcript +
+                # summary still succeed. Install easyocr/pytesseract/paddleocr
+                # to enable OCR extraction.
+                logger.warning(
+                    "OCR skipped — no engine available (%s). "
+                    "Install easyocr, pytesseract, or paddleocr to enable OCR.",
+                    exc,
+                )
+                return OCRResult(regions=[], model_used="ocr:none")
             except Exception as exc:
                 raise OCRException(f"OCR extraction failed: {exc}") from exc
 
@@ -411,6 +435,7 @@ class RealAI(AIInterface):
         except json.JSONDecodeError as exc:
             # Attempt to extract JSON block if the model added prose around it
             import re
+
             m = re.search(r"\{.*\}", raw_json, re.DOTALL)
             if m:
                 try:
@@ -467,7 +492,7 @@ class RealAI(AIInterface):
 
     @staticmethod
     def _translate_transcription(
-        transcription,   # backend.services.ai.models.TranscriptionResult
+        transcription,  # backend.services.ai.models.TranscriptionResult
         speaker_segments: list,  # List[SpeakerTranscriptSegment] from diarization merge
     ) -> TranscriptionResult:
         """

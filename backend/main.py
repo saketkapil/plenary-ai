@@ -35,12 +35,11 @@ from backend.core.exceptions import add_exception_handlers
 
 logger = logging.getLogger(__name__)
 
-# Create all tables that don't exist yet.
-
 app = FastAPI(
     title="Plenary AI",
     description="AI-Powered Meeting Intelligence Platform - Backend API",
     version="0.1.0",
+    swagger_ui_parameters={"persistAuthorization": True},
 )
 
 # Register global exception handlers for the Phase 2 processing hierarchy.
@@ -61,14 +60,6 @@ app.include_router(processing_routes.router)
 app.include_router(websocket_routes.router)
 
 
-@app.on_event("startup")
-def create_db_tables() -> None:
-    """Create database tables on startup (idempotent)."""
-    # Skip for now - tables should already exist from migrations
-    # This can block async event loop on first request
-    logger.info("Startup hook - skipping table creation")
-
-
 @app.get("/")
 def root():
     return {"message": "Plenary AI backend is running"}
@@ -80,4 +71,6 @@ def serve_local_file(object_key: str):
     if not local_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
 
-    return FileResponse(local_path, media_type="application/octet-stream", filename=local_path.name)
+    return FileResponse(
+        local_path, media_type="application/octet-stream", filename=local_path.name
+    )

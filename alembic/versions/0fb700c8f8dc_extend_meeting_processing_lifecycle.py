@@ -21,11 +21,17 @@ Stripped from autogenerate output (not Phase 2.1 scope):
   - ALTER COLUMN status     VARCHAR(20 → 50)      — deferred
   - DROP COLUMN audio_key, duration, processing_stage,
                 transcript_key, summary_key        — destructive / out of scope
+
+FDB-8 (2026-08-02): Made fully idempotent.
+  - Replaced op.add_column() calls with raw DDL using ADD COLUMN IF NOT EXISTS.
+  This allows the migration to be re-run safely against a DB that already has
+  these columns.  The columns added and their types/defaults are unchanged.
 """
 from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+
 
 # revision identifiers, used by Alembic.
 revision: str = '0fb700c8f8dc'
@@ -35,34 +41,22 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Add processing lifecycle columns to meetings."""
-    # Progress indicator: 0–100; never NULL, starts at 0.
-    op.add_column(
-        'meetings',
-        sa.Column('progress', sa.Integer(), server_default='0', nullable=False),
-    )
+    """Add processing lifecycle columns to meetings — idempotent."""
+    op.execute("""
+        ALTER TABLE meetings
+          ADD COLUMN IF NOT EXISTS progress                 INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS error_message            TEXT,
+          ADD COLUMN IF NOT EXISTS processing_started_at    TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS processing_completed_at  TIMESTAMPTZ
+    """)
 
-    # Populated only when status transitions to FAILED.
-    op.add_column(
-        'meetings',
-        sa.Column('error_message', sa.Text(), nullable=True),
-    )
-
-    # Set by the worker when it picks up the job (PROCESSING state).
-    op.add_column(
-        'meetings',
-        sa.Column('processing_started_at', sa.DateTime(timezone=True), nullable=True),
-    )
-
-    # Set when the pipeline reaches a terminal success state (SUMMARY_READY).
-    op.add_column(
-        'meetings',
-        sa.Column('processing_completed_at', sa.DateTime(timezone=True), nullable=True),
-    )
 
 def downgrade() -> None:
     """Remove the Phase 2.1 processing lifecycle columns."""
-    op.drop_column('meetings', 'processing_completed_at')
-    op.drop_column('meetings', 'processing_started_at')
-    op.drop_column('meetings', 'error_message')
-    op.drop_column('meetings', 'progress')
+    op.execute("""
+        ALTER TABLE meetings
+          DROP COLUMN IF EXISTS processing_completed_at,
+          DROP COLUMN IF EXISTS processing_started_at,
+          DROP COLUMN IF EXISTS error_message,
+          DROP COLUMN IF EXISTS progress
+    """)

@@ -10,12 +10,21 @@ system (kept intentionally simple for this project).
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, status, Query
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    UploadFile,
+    File,
+    status,
+    Query,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from pydantic import BaseModel, Field
 
-from backend.database.database import get_db
+from backend.database.database import get_db, db_execute, db_commit, db_refresh
 from backend.models.meeting import Meeting, MeetingStatus
 from backend.models.user import User
 from backend.schemas.meeting import (
@@ -42,8 +51,10 @@ logger = logging.getLogger(__name__)
 # Request/Response schemas for intelligence endpoint
 # ============================================================================
 
+
 class IntelligenceRequest(BaseModel):
     """Request to trigger meeting intelligence analysis."""
+
     capabilities: List[AgentCapability] = Field(
         default=[
             AgentCapability.SUMMARIZER,
@@ -51,46 +62,52 @@ class IntelligenceRequest(BaseModel):
             AgentCapability.DECISION,
             AgentCapability.RISK,
         ],
-        description="List of AI capabilities to run on the meeting"
+        description="List of AI capabilities to run on the meeting",
     )
 
 
 class IntelligenceResponse(BaseModel):
     """Response from meeting intelligence analysis."""
+
     meeting_id: int
     user_id: int
     result: MeetingIntelligenceResult
-    
+
     class Config:
         from_attributes = True
 
 
-async def _get_owned_meeting_or_404(meeting_id: int, db: AsyncSession, current_user: User) -> Meeting:
+async def _get_owned_meeting_or_404(
+    meeting_id: int, db: AsyncSession, current_user: User, load_options=None
+) -> Meeting:
     """
     Shared helper: fetch a meeting and verify the current user owns it.
-    
+
     Args:
         meeting_id: ID of the meeting to fetch
         db: Async database session
         current_user: Currently authenticated user
-        
+        load_options: Optional SQLAlchemy loader option (e.g. selectinload)
+
     Returns:
         Meeting: The meeting object if found and owned by user
-        
+
     Raises:
         HTTPException: 404 if not found, 403 if not owned by user
     """
-    result = await db.execute(select(Meeting).filter(Meeting.id == meeting_id))
+    stmt = select(Meeting).filter(Meeting.id == meeting_id)
+    if load_options is not None:
+        stmt = stmt.options(load_options)
+    result = await db_execute(db, stmt)
     meeting = result.scalars().first()
     if not meeting:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Meeting not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Meeting not found"
         )
     if meeting.uploaded_by != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this meeting"
+            detail="Not authorized to access this meeting",
         )
     return meeting
 
@@ -103,7 +120,7 @@ async def create_meeting(
 ):
     """
     Create a new meeting.
-    
+
     Creates a meeting record with the provided title and description.
     The meeting is owned by the currently authenticated user.
     """
@@ -115,9 +132,9 @@ async def create_meeting(
         progress=0,
     )
     db.add(new_meeting)
-    await db.commit()
-    await db.refresh(new_meeting)
-    
+    await db_commit(db)
+    await db_refresh(db, new_meeting)
+
     logger.info(f"User {current_user.id} created meeting {new_meeting.id}")
     return new_meeting
 
@@ -125,17 +142,19 @@ async def create_meeting(
 @router.get("", response_model=List[MeetingListResponse])
 async def list_meetings(
     skip: int = Query(0, ge=0, description="Number of records to skip"),
-    limit: int = Query(100, ge=1, le=1000, description="Maximum number of records to return"),
+    limit: int = Query(
+        100, ge=1, le=1000, description="Maximum number of records to return"
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
     List all meetings for the current user with pagination.
-    
+
     Returns meetings owned by the authenticated user, ordered by creation date (newest first).
     Supports pagination via skip and limit parameters.
     """
-    result = await db.execute(
+    result = await db_execute(db, 
         select(Meeting)
         .filter(Meeting.uploaded_by == current_user.id)
         .order_by(Meeting.created_at.desc())
@@ -143,8 +162,10 @@ async def list_meetings(
         .limit(limit)
     )
     meetings = result.scalars().all()
-    
-    logger.info(f"User {current_user.id} listed {len(meetings)} meetings (skip={skip}, limit={limit})")
+
+    logger.info(
+        f"User {current_user.id} listed {len(meetings)} meetings (skip={skip}, limit={limit})"
+    )
     return meetings
 
 
@@ -156,7 +177,7 @@ async def get_meeting(
 ):
     """
     Get detailed information about a specific meeting.
-    
+
     Returns all metadata including file information, processing status,
     audio extraction details, and AI-generated content availability.
     """
@@ -174,7 +195,7 @@ async def update_meeting(
 ):
     """
     Update meeting title and/or description.
-    
+
     Only the title and description can be updated.
     All other fields are managed by the system.
     """
@@ -185,9 +206,9 @@ async def update_meeting(
     if meeting_in.description is not None:
         meeting.description = meeting_in.description
 
-    await db.commit()
-    await db.refresh(meeting)
-    
+    await db_commit(db)
+    await db_refresh(db, meeting)
+
     logger.info(f"User {current_user.id} updated meeting {meeting_id}")
     return meeting
 
@@ -199,31 +220,29 @@ async def update_meeting(
 )
 async def upload_meeting(
     meeting_id: int,
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(..., description="Meeting file (mp3, wav, mp4, m4a, or pdf)"),
+    file: UploadFile = File(
+        ..., description="Meeting file (mp3, wav, mp4, m4a, or pdf)"
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
     Upload a file to an existing meeting.
-    
+
     Accepts audio files (mp3, wav, m4a), video files (mp4), or documents (pdf).
     Maximum file size is configurable (default 500MB).
-    
+
     The file is uploaded to Supabase Storage and the meeting record
     is updated with file metadata. Processing is kicked off automatically
-    as a background task so the caller gets an immediate 200 response.
+    via Celery so the caller gets an immediate 200 response.
     """
-    # Lazy import to avoid loading ML models at server startup
-    from backend.services.ai import run_pipeline_background
-    
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
 
     # Check if meeting already has a file
     if meeting.file_key:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Meeting already has a file. Delete the existing file first or create a new meeting."
+            detail="Meeting already has a file. Delete the existing file first or create a new meeting.",
         )
 
     updated_meeting = await upload_meeting_file(
@@ -232,15 +251,16 @@ async def upload_meeting(
         db=db,
     )
 
-    # Auto-trigger AI processing pipeline immediately after upload.
-    # This runs the same pipeline as /reprocess via FastAPI BackgroundTasks
-    # so the client gets 200 instantly while transcription/diarization/
-    # embedding run in the background. Poll GET /meetings/{id} for progress.
-    background_tasks.add_task(run_pipeline_background, updated_meeting.id)
+    # Auto-trigger AI processing pipeline immediately after upload via Celery.
+    # The client gets 200 instantly while transcription/diarization/embedding
+    # run in the background. Poll GET /meetings/{id} for progress.
+    from backend.tasks import process_meeting as _process_meeting_task
+    _process_meeting_task.delay(updated_meeting.id)
 
     logger.info(
         "User %d uploaded file to meeting %d — pipeline queued",
-        current_user.id, meeting_id,
+        current_user.id,
+        meeting_id,
     )
     return updated_meeting
 
@@ -257,35 +277,37 @@ async def get_download_url(
 ):
     """
     Generate a temporary signed URL for downloading the meeting file.
-    
+
     The URL is valid for a limited time (default 1 hour) and provides
     secure access to the file without exposing the storage bucket publicly.
-    
+
     Returns:
         SignedUrlResponse with download_url and expires_in seconds
-        
+
     Raises:
         404: If meeting not found
         403: If user doesn't own the meeting
         400: If meeting has no uploaded file
     """
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    
+
     # Check if meeting has a file
     if not meeting.file_key:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Meeting has no uploaded file"
+            detail="Meeting has no uploaded file",
         )
-    
+
     # Generate signed URL
     signed_url = storage_service.generate_signed_url(
         object_key=meeting.file_key,
         expiration_seconds=settings.SIGNED_URL_EXPIRATION_SECONDS,
     )
-    
-    logger.info(f"User {current_user.id} generated download URL for meeting {meeting_id}")
-    
+
+    logger.info(
+        f"User {current_user.id} generated download URL for meeting {meeting_id}"
+    )
+
     return SignedUrlResponse(
         download_url=signed_url,
         expires_in=settings.SIGNED_URL_EXPIRATION_SECONDS,
@@ -317,8 +339,8 @@ async def get_pipeline_result(
         409: If processing has not completed yet
     """
     import json as _json
-
-    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    # Eager-load ocr_result_rows to avoid async lazy-load error
+    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user, load_options=selectinload(Meeting.ocr_result_rows))
 
     if meeting.status not in (
         MeetingStatus.COMPLETED.value,
@@ -351,12 +373,13 @@ async def get_pipeline_result(
             "confidence": result.confidence,
             "created_at": result.created_at,
         }
-        for result in meeting.ocr_results
+        for result in meeting.ocr_result_rows
     ]
 
     logger.info(
         "User %d retrieved pipeline result for meeting %d",
-        current_user.id, meeting_id,
+        current_user.id,
+        meeting_id,
     )
 
     return PipelineResultResponse(
@@ -378,24 +401,21 @@ async def get_pipeline_result(
 )
 async def reprocess_meeting(
     meeting_id: int,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Re-trigger AI processing for a meeting that has already been uploaded.
+    Re-trigger AI processing for a meeting regardless of its current status.
 
-    Useful when a meeting is stuck in FAILED or a previous run produced
-    incomplete results.  Resets progress to 0 and queues the pipeline again.
+    Resets the meeting to UPLOADED and enqueues a fresh Celery pipeline run.
+    Use this to re-run a completed meeting (e.g. after a code change) or to
+    force-retry one that is stuck in PROCESSING or QUEUED.
 
     Raises:
         404: If meeting not found
         403: If user doesn't own the meeting
         400: If meeting has no uploaded file
     """
-    # Lazy import to avoid loading ML models at server startup
-    from backend.services.ai import run_pipeline_background
-    
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
 
     if not meeting.file_key:
@@ -404,19 +424,21 @@ async def reprocess_meeting(
             detail="Meeting has no uploaded file. Upload a file first.",
         )
 
-    # Reset to UPLOADED so the pipeline can start fresh
+    # Reset to UPLOADED unconditionally so the pipeline starts fresh
     meeting.status = MeetingStatus.UPLOADED.value
     meeting.progress = 0
     meeting.error_message = None
     meeting.processing_started_at = None
     meeting.processing_completed_at = None
-    await db.commit()
-    await db.refresh(meeting)
+    await db_commit(db)
+    await db_refresh(db, meeting)
 
-    background_tasks.add_task(run_pipeline_background, meeting.id)
+    from backend.tasks import process_meeting as _process_meeting_task
+    task = _process_meeting_task.delay(meeting_id)
+
     logger.info(
-        "User %d triggered reprocessing for meeting %d",
-        current_user.id, meeting_id,
+        "User %d triggered reprocessing for meeting %d (task_id=%s)",
+        current_user.id, meeting_id, task.id,
     )
     return meeting
 
@@ -428,19 +450,22 @@ async def debug_intelligence_public(
 ):
     """
     Debug endpoint (NO AUTH REQUIRED): check what data is available for intelligence extraction.
-    
+
     Use this to debug without needing a JWT token.
-    
+
     Returns: Meeting status, transcript info, chunk count, data summaries
     """
-    result = await db.execute(select(Meeting).filter(Meeting.id == meeting_id))
+    result = await db_execute(db, select(Meeting).filter(Meeting.id == meeting_id))
     meeting = result.scalars().first()
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
 
     # Load chunks
     from backend.models.meeting_chunk import MeetingChunk
-    chunks_result = await db.execute(select(MeetingChunk).filter(MeetingChunk.meeting_id == meeting_id))
+
+    chunks_result = await db_execute(db, 
+        select(MeetingChunk).filter(MeetingChunk.meeting_id == meeting_id)
+    )
     chunks = chunks_result.scalars().all()
 
     return {
@@ -451,12 +476,16 @@ async def debug_intelligence_public(
         "duration": meeting.duration or 0,
         "has_transcript": bool(meeting.transcript and len(meeting.transcript) > 0),
         "transcript_length": len(meeting.transcript or ""),
-        "transcript_preview": (meeting.transcript[:200] + "...") if meeting.transcript else None,
+        "transcript_preview": (
+            (meeting.transcript[:200] + "...") if meeting.transcript else None
+        ),
         "has_speaker_transcript": bool(meeting.speaker_transcript),
         "speaker_transcript_length": len(meeting.speaker_transcript or ""),
         "chunk_count": len(chunks),
         "raw_transcript_length": len(meeting.raw_transcript or ""),
-        "raw_transcript_preview": (meeting.raw_transcript[:200] + "...") if meeting.raw_transcript else None,
+        "raw_transcript_preview": (
+            (meeting.raw_transcript[:200] + "...") if meeting.raw_transcript else None
+        ),
     }
 
 
@@ -467,29 +496,34 @@ async def debug_intelligence_run(
 ):
     """
     Debug endpoint (NO AUTH REQUIRED): Actually RUN the intelligence agents and return full result with errors.
-    
+
     This shows exactly what each agent returns, including errors and empty results.
     """
     from backend.services.agents.orchestrator import run_meeting_intelligence
     from backend.services.agents.schemas import AgentCapability
-    
-    result = await db.execute(select(Meeting).filter(Meeting.id == meeting_id))
+
+    result = await db_execute(db, select(Meeting).filter(Meeting.id == meeting_id))
     meeting = result.scalars().first()
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
 
-    # Run all capabilities
-    result = run_meeting_intelligence(
-        meeting_id=meeting_id,
-        requested_caps=[
-            AgentCapability.SUMMARIZER,
-            AgentCapability.ACTION_ITEM,
-            AgentCapability.DECISION,
-            AgentCapability.RISK,
-        ],
-        db=db,
-        user_id=None,
-    )
+    # Run all capabilities — use sync session since orchestrator uses db.query()
+    from backend.database.database import SessionLocal
+    sync_db = SessionLocal()
+    try:
+        result = run_meeting_intelligence(
+            meeting_id=meeting_id,
+            requested_caps=[
+                AgentCapability.SUMMARIZER,
+                AgentCapability.ACTION_ITEM,
+                AgentCapability.DECISION,
+                AgentCapability.RISK,
+            ],
+            db=sync_db,
+            user_id=None,
+        )
+    finally:
+        sync_db.close()
 
     return result
 
@@ -511,13 +545,13 @@ async def delete_meeting(
     """
 
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    
+
     # Delete uploaded file from storage
     files_to_delete = []
 
     if meeting.file_key:
         files_to_delete.append(meeting.file_key)
-    
+
     # Delete files from storage (continue even if some deletions fail)
     for file_key in files_to_delete:
         try:
@@ -526,11 +560,11 @@ async def delete_meeting(
         except Exception as exc:
             # Log the error but continue with deletion
             logger.error(f"Failed to delete file {file_key}: {exc}")
-    
+
     # Delete meeting from database
     db.delete(meeting)
-    await db.commit()
-    
+    await db_commit(db)
+
     logger.info(f"User {current_user.id} deleted meeting {meeting_id}")
     return None
 
@@ -576,7 +610,7 @@ async def trigger_meeting_intelligence(
     """
     # Lazy import to avoid loading ML models at server startup
     from backend.services.agents.orchestrator import run_meeting_intelligence
-    
+
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
 
     # Check if meeting processing is complete
@@ -595,7 +629,9 @@ async def trigger_meeting_intelligence(
         )
 
     # Verify the meeting has a usable transcript (cleaned or raw fallback)
-    if not getattr(meeting, "transcript", None) and not getattr(meeting, "raw_transcript", None):
+    if not getattr(meeting, "transcript", None) and not getattr(
+        meeting, "raw_transcript", None
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -605,13 +641,19 @@ async def trigger_meeting_intelligence(
         )
 
     try:
-        # Run the meeting intelligence orchestrator
-        result = run_meeting_intelligence(
-            meeting_id=meeting_id,
-            requested_caps=request.capabilities,
-            db=db,
-            user_id=current_user.id,
-        )
+        # The orchestrator uses sync SQLAlchemy ORM calls (db.query(...))
+        # so we must pass a sync session, not the async one from the route.
+        from backend.database.database import SessionLocal
+        sync_db = SessionLocal()
+        try:
+            result = run_meeting_intelligence(
+                meeting_id=meeting_id,
+                requested_caps=request.capabilities,
+                db=sync_db,
+                user_id=current_user.id,
+            )
+        finally:
+            sync_db.close()
 
         logger.info(
             f"User {current_user.id} triggered intelligence for meeting {meeting_id} "
