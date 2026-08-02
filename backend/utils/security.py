@@ -1,22 +1,22 @@
 """
 utils/security.py
 
-Password hashing helpers, built on passlib's bcrypt scheme.
-We NEVER store or compare raw passwords — only their bcrypt hash.
+Password hashing helpers using bcrypt directly.
+
+passlib 1.7.4 imports Python's deprecated `crypt` module unconditionally on
+Python 3.11 (passlib is abandoned; no fix exists upstream).  We use bcrypt
+directly instead — same algorithm, zero extra dependencies, no deprecation
+warnings.
 """
 
-from passlib.context import CryptContext
-
-# CryptContext handles the hashing algorithm details for us, and supports
-# transparently upgrading to a new scheme later if needed (deprecated="auto").
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+import bcrypt
 
 
 def hash_password(password: str) -> str:
-    """Hash a plain-text password before storing it in the database."""
-    return pwd_context.hash(password)
+    """Hash a plain-text password with bcrypt before storing it in the DB."""
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Check a plain-text password against a stored bcrypt hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
