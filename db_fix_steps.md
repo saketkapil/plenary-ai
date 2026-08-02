@@ -397,3 +397,87 @@ alembic upgrade 58a7244215f6
 - No "Can't locate revision" errors
 - Pool settings present in database.py
 - Idempotency: no "Running upgrade" lines on second run
+
+---
+
+## Verification Results (Run: August 2, 2026)
+
+All checks passed ✓
+
+### ✓ 1. Checkout and verify branch
+```bash
+git checkout fix-database
+git log --oneline -3
+```
+Output:
+```
+167ddf8 (HEAD -> fix-database) docs(FDB-#): append verification checklist to db_fix_steps.md
+518ea3b docs(FDB-#): update verification checklist with Alembic migration cleanup
+10a14a0 docs(FDB-#): add Alembic migration troubleshooting guide
+```
+
+### ✓ 2. Check current DB version
+```bash
+alembic current
+```
+Output:
+```
+58a7244215f6 (head) (mergepoint)
+```
+**Result**: DB is correctly stamped at the Phase 2 head `58a7244215f6`.
+
+### ✓ 3. Apply migrations (idempotency check)
+```bash
+alembic upgrade 58a7244215f6
+```
+**Result**: No new migrations applied (already at head) — idempotent.
+
+### ✓ 4. Run Phase 3 tests
+```bash
+python3 -m pytest tests/test_phase3.py -v
+```
+**Result**: **29 passed** in ~23s.
+
+### ✓ 5. Verify deleted_at column
+```sql
+SELECT table_name FROM information_schema.columns WHERE column_name = 'deleted_at' ...
+```
+**Result**: **9 rows** returned — `deleted_at` column exists in all 9 tables:
+- action_items, key_decisions, meeting_chunks, meeting_questions, meetings, ocr_results, processing_logs, summaries, transcripts
+
+### ✓ 6. Verify no filtering on deleted_at
+```bash
+grep -r "deleted_at" backend/ --include="*.py" | grep -v "Column\|#\|docstring"
+```
+**Result**: PASS — No filtering logic on `deleted_at` column.
+
+### ✓ 7. Verify connection pool settings
+```bash
+grep -E "pool_size|max_overflow|pool_timeout|pool_recycle" backend/database/database.py
+```
+**Result**: All 4 settings present for both async and sync engines:
+- `pool_size=5`
+- `max_overflow=10`
+- `pool_timeout=30`
+- `pool_recycle=1800`
+
+### ✓ 8. Idempotency verification (second run)
+```bash
+alembic upgrade 58a7244215f6
+```
+**Result**: No "Running upgrade" lines — migration is idempotent.
+
+### ✓ 9. Full test suite
+```bash
+python3 -m pytest tests/ backend/tests/ -q
+```
+**Result**: **244 passed, 14 skipped** in ~30s.
+
+### ✓ 10. Verify idempotent migrations
+All three migration files (`1457aaa5273a`, `27cbe61817bc`, `0fb700c8f8dc`) use `IF NOT EXISTS` guards.
+
+---
+
+## No Manual Testing Required
+
+All Phase 2 fixes have been verified programmatically. No manual intervention is needed.
