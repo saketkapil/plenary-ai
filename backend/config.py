@@ -57,7 +57,7 @@ class Settings:
         os.getenv("MODEL_CACHE_DIR", ".cache/ai_models"),
     )
     AI_TEMP_FOLDER: str = os.getenv("AI_TEMP_FOLDER", "meeting_data/temp")
-    AI_DEVICE: str = os.getenv("AI_DEVICE", "auto")  # "auto", "cpu", or "cuda"
+    AI_DEVICE: str = os.getenv("AI_DEVICE", "cpu")  # "auto", "cpu", or "cuda" — default to cpu for Windows stability
 
     # Whisper ASR
     WHISPER_MODEL: str = os.getenv(

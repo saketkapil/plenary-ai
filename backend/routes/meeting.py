@@ -38,6 +38,7 @@ from backend.schemas.meeting import (
     PipelineResultResponse,
 )
 from backend.schemas.meeting_chunk import MeetingChunkResponse
+from backend.schemas.processing import ChunksListResponse
 from backend.auth.dependencies import get_current_user
 from backend.services.meeting_service import upload_meeting_file
 from backend.services import storage_service
@@ -572,7 +573,7 @@ async def delete_meeting(
 
 @router.get(
     "/{meeting_id}/chunks",
-    response_model=List[MeetingChunkResponse],
+    response_model=ChunksListResponse,
     status_code=status.HTTP_200_OK,
 )
 async def get_meeting_chunks(
@@ -601,11 +602,12 @@ async def get_meeting_chunks(
     from backend.schemas.meeting_chunk import MeetingChunkResponse
     
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
-    
-    result = await db.execute(
+
+    result = await db_execute(
+        db,
         select(MeetingChunk)
         .filter(MeetingChunk.meeting_id == meeting_id)
-        .order_by(MeetingChunk.chunk_index.asc())
+        .order_by(MeetingChunk.chunk_index.asc()),
     )
     chunks = result.scalars().all()
     
@@ -625,8 +627,8 @@ async def get_meeting_chunks(
             except _json.JSONDecodeError:
                 return None
         return None
-    
-    return [
+
+    chunk_items = [
         MeetingChunkResponse(
             id=chunk.id,
             meeting_id=chunk.meeting_id,
@@ -641,6 +643,8 @@ async def get_meeting_chunks(
         )
         for chunk in chunks
     ]
+
+    return ChunksListResponse(meeting_id=meeting_id, chunks=chunk_items, total=len(chunk_items))
 
 
 @router.post("/{meeting_id}/intelligence",
