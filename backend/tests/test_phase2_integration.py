@@ -102,17 +102,19 @@ def db() -> Generator[Session, None, None]:
     session = TestingSessionLocal()
     
     # Patch SessionLocal AND get_db so ProcessingService in tasks also hits test DB
+    original_session_local = _db_module.SessionLocal
     original_get_db = _db_module.get_db
     _db_module.SessionLocal = TestingSessionLocal  # type: ignore[assignment]
     def _test_get_db():
         yield session
     _db_module.get_db = _test_get_db  # type: ignore[assignment]
-    
+
     try:
         yield session
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+        _db_module.SessionLocal = original_session_local  # type: ignore[assignment]
         _db_module.get_db = original_get_db  # type: ignore[assignment]
 
 

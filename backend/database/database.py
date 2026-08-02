@@ -169,14 +169,24 @@ else:
 # is worth having here too.  The same Supabase connection-cap notes above
 # apply: each Celery worker process will hold up to pool_size + max_overflow
 # connections, so account for the number of concurrent workers when sizing.
-sync_engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_size=5,
-    max_overflow=10,
-    pool_timeout=30,
-    pool_recycle=1800,
-)
+if _is_sqlite:
+    # SQLite does not support connection pool arguments (pool_size,
+    # max_overflow, etc.) — it uses SingletonThreadPool which has no
+    # configurable pool. Use a minimal engine for test environments.
+    sync_engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+    )
+else:
+    # FDB-4: Explicit pool settings sized for Supabase's connection limits.
+    sync_engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+        pool_timeout=30,
+        pool_recycle=1800,
+    )
 
 # Sync session factory — used by Celery tasks, WebSocket helpers, and
 # repositories that run in background threads (not the event loop).
