@@ -116,6 +116,17 @@ class Meeting(Base):
         onupdate=func.now(),
     )
 
+    # -------- Soft-delete (FDB-10) --------
+    # Column added by migration e1f2a3b4c5d6_add_deleted_at_soft_delete_column.
+    # NULL means "not deleted".  Non-NULL means the timestamp at which the row
+    # was soft-deleted.
+    #
+    # WARNING: No query filtering is wired yet.  Existing hard-delete behaviour
+    # (db.delete(meeting) in routes/meeting.py) is unchanged.  Enabling actual
+    # soft-delete filtering requires a deliberate follow-up — see
+    # documentation.md § FDB-10 Proposal before touching this field.
+    deleted_at = Column(DateTime(timezone=True), nullable=True, default=None)
+
     # The reverse side of User.meetings — lets you do meeting.owner.full_name
     owner = relationship("User", back_populates="meetings")
 
