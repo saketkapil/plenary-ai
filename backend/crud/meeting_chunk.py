@@ -95,13 +95,22 @@ def bulk_insert_chunks(
             "embedding_status": EmbeddingStatus.PENDING.value,
         })
 
-    db.bulk_insert_mappings(MeetingChunk, rows)
-    db.flush()
-    logger.debug(
-        "bulk_insert_chunks: meeting_id=%d inserted %d rows",
-        meeting_id, len(rows),
-    )
-    return len(rows)
+    # Wrap in transaction to ensure atomicity
+    try:
+        db.bulk_insert_mappings(MeetingChunk, rows)
+        db.flush()
+        logger.debug(
+            "bulk_insert_chunks: meeting_id=%d inserted %d rows",
+            meeting_id, len(rows),
+        )
+        return len(rows)
+    except Exception as exc:
+        logger.error(
+            "bulk_insert_chunks: meeting_id=%d failed with %d rows: %s",
+            meeting_id, len(rows), exc,
+        )
+        db.rollback()
+        raise
 
 
 # ---------------------------------------------------------------------------

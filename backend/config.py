@@ -230,6 +230,34 @@ class Settings:
     CHUNK_MIN_WORDS: int = int(os.getenv("CHUNK_MIN_WORDS", "15"))
 
     # ==========================
+    # Text length limits (DB-20)
+    # ==========================
+    # Maximum length for transcript text (characters)
+    MAX_TRANSCRIPT_CHARS: int = int(
+        os.getenv("MAX_TRANSCRIPT_CHARS", "500000")
+    )
+    # Maximum length for OCR text per frame (characters)
+    MAX_OCR_TEXT_CHARS: int = int(
+        os.getenv("MAX_OCR_TEXT_CHARS", "10000")
+    )
+    # Maximum length for action item task text (characters)
+    MAX_TASK_CHARS: int = int(
+        os.getenv("MAX_TASK_CHARS", "5000")
+    )
+    # Maximum length for summary text (characters)
+    MAX_SUMMARY_CHARS: int = int(
+        os.getenv("MAX_SUMMARY_CHARS", "50000")
+    )
+    # Maximum length for key decision text (characters)
+    MAX_DECISION_CHARS: int = int(
+        os.getenv("MAX_DECISION_CHARS", "5000")
+    )
+    # Maximum length for question/answer text (characters)
+    MAX_QA_CHARS: int = int(
+        os.getenv("MAX_QA_CHARS", "10000")
+    )
+
+    # ==========================
     # RAG / Context Builder
     # ==========================
     RAG_MAX_CONTEXT_TOKENS: int = int(
