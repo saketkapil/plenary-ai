@@ -200,3 +200,9 @@ asyncpg==0.31.0
 
 # Email validation (required by Pydantic for email fields)
 email-validator==2.3.0
+# Phase 7: AI Evaluation & Benchmarking
+deepeval==0.11.0
+ragas==0.1.10
+langsmith==0.1.0
+pytest==8.0.0
+pytest-asyncio==0.24.0
