@@ -36,6 +36,7 @@ from backend.routes import admin as admin_routes
 from backend.routes import search as search_routes
 from backend.routes import analytics as analytics_routes
 from backend.routes import config as config_routes
+from backend.routes import monitoring as monitoring_routes
 from backend.core.exceptions import add_exception_handlers
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,7 @@ app.include_router(sse_routes.router, prefix="/api/v1")
 app.include_router(admin_routes.router, prefix="/api/v1")
 app.include_router(analytics_routes.router, prefix="/api/v1")
 app.include_router(config_routes.router, prefix="/api/v1")
+app.include_router(monitoring_routes.router, prefix="/api/v1")
 
 
 @app.get("/")
