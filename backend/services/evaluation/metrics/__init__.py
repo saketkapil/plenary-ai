@@ -17,7 +17,7 @@ from .speech import SpeechMetrics
 from .ocr import OCRMetrics
 from .rag import RAGMetrics
 from .llm_quality import LLMQualityMetrics
-from .performance import PerformanceMetrics
+from .performance import PerformanceMetrics, PerformanceTracker
 from .combined import CombinedMetrics
 
 __all__ = [
@@ -26,5 +26,6 @@ __all__ = [
     "RAGMetrics",
     "LLMQualityMetrics",
     "PerformanceMetrics",
+    "PerformanceTracker",
     "CombinedMetrics",
 ]

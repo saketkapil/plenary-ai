@@ -18,11 +18,15 @@ from .golden_meetings import (
     create_ocr_heavy_meeting,
     create_mixed_language_meeting,
     BenchmarkMeeting,
+    Speaker,
+    TranscriptSegment,
     get_all_benchmarks,
 )
 
 __all__ = [
     "BenchmarkMeeting",
+    "Speaker",
+    "TranscriptSegment",
     "create_short_meeting",
     "create_long_meeting",
     "create_noisy_meeting",
