@@ -18,13 +18,27 @@ Modules:
 
 from __future__ import annotations
 
-from .datasets import BenchmarkMeeting, get_all_benchmarks
+from .datasets import (
+    BenchmarkMeeting,
+    Speaker,
+    TranscriptSegment,
+    get_all_benchmarks,
+    create_short_meeting,
+    create_long_meeting,
+    create_noisy_meeting,
+    create_technical_meeting,
+    create_business_meeting,
+    create_multi_speaker_meeting,
+    create_ocr_heavy_meeting,
+    create_mixed_language_meeting,
+)
 from .metrics import (
     SpeechMetrics,
     OCRMetrics,
     RAGMetrics,
     LLMQualityMetrics,
     PerformanceMetrics,
+    PerformanceTracker,
     CombinedMetrics,
 )
 from .agents import (
@@ -49,13 +63,24 @@ from .reports import BenchmarkReport, BenchmarkReportGenerator
 __all__ = [
     # Datasets
     "BenchmarkMeeting",
+    "Speaker",
+    "TranscriptSegment",
     "get_all_benchmarks",
+    "create_short_meeting",
+    "create_long_meeting",
+    "create_noisy_meeting",
+    "create_technical_meeting",
+    "create_business_meeting",
+    "create_multi_speaker_meeting",
+    "create_ocr_heavy_meeting",
+    "create_mixed_language_meeting",
     # Metrics
     "SpeechMetrics",
     "OCRMetrics",
     "RAGMetrics",
     "LLMQualityMetrics",
     "PerformanceMetrics",
+    "PerformanceTracker",
     "CombinedMetrics",
     # Agents
     "AgentEvaluator",

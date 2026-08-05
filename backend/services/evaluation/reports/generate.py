@@ -115,8 +115,8 @@ class BenchmarkReport:
         """Generate CSV metrics."""
         lines = [
             "metric,value",
-            "meeting_id," + self.meeting_id,
-            "meeting_title," + self.meeting_title,
+            "meeting_id," + str(self.meeting_id),
+            "meeting_title," + str(self.meeting_title),
         ]
         
         if self.combined_metrics:
