@@ -20,13 +20,14 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from backend.database.database import Base, engine
+from backend.database.database import Base, engine, _is_sqlite
 from backend.services import storage_service
 
 # Importing the model package registers every ORM table on Base.metadata
 # before the startup hook creates missing tables.
 from backend import models  # noqa: F401
 
+# Import routes AFTER models so that Base.metadata is populated
 from backend.routes import auth as auth_routes
 from backend.routes import meeting as meeting_routes
 from backend.routes import processing as processing_routes
@@ -39,6 +40,7 @@ from backend.routes import config as config_routes
 from backend.routes import monitoring as monitoring_routes
 from backend.routes import intelligence as intelligence_routes
 from backend.core.exceptions import add_exception_handlers
+from backend.database.database import get_db
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,9 @@ app = FastAPI(
     version="0.1.0",
     swagger_ui_parameters={"persistAuthorization": True},
 )
+
+# Create DB tables on startup (SQLite for local dev)
+Base.metadata.create_all(bind=engine)
 
 # Register global exception handlers for the Phase 2 processing hierarchy.
 add_exception_handlers(app)
@@ -89,6 +94,19 @@ app.include_router(analytics_routes.router, prefix="/api/v1")
 app.include_router(config_routes.router, prefix="/api/v1")
 app.include_router(monitoring_routes.router, prefix="/api/v1")
 app.include_router(intelligence_routes.router, prefix="/api/v1")
+
+# Override get_db for SQLite to use sync sessions instead of async
+# The database.py creates AsyncSessionLocal but FastAPI routes still try to use
+# it even for SQLite — this override ensures sync sessions are used for SQLite.
+if _is_sqlite:
+    from sqlalchemy.orm import Session
+    async def sqlite_get_db():
+        db = Session(engine)
+        try:
+            yield db
+        finally:
+            db.close()
+    app.dependency_overrides[get_db] = sqlite_get_db
 
 
 @app.get("/")
