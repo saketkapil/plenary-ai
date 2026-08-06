@@ -121,6 +121,19 @@ if _is_sqlite:
             db.close()
     app.dependency_overrides[get_db] = sqlite_get_db
 
+# Override get_db for SQLite to use sync sessions instead of async
+# The database.py creates AsyncSessionLocal but FastAPI routes still try to use
+# it even for SQLite — this override ensures sync sessions are used for SQLite.
+if _is_sqlite:
+    from sqlalchemy.orm import Session
+    async def sqlite_get_db():
+        db = Session(engine)
+        try:
+            yield db
+        finally:
+            db.close()
+    app.dependency_overrides[get_db] = sqlite_get_db
+
 
 @app.get("/")
 def root():
