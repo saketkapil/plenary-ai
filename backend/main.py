@@ -51,8 +51,18 @@ app = FastAPI(
     swagger_ui_parameters={"persistAuthorization": True},
 )
 
-# Create DB tables on startup (SQLite for local dev)
-Base.metadata.create_all(bind=engine)
+# Create DB tables on startup
+# Register a startup event handler to initialize tables asynchronously
+@app.on_event("startup")
+async def create_tables():
+    """Create all tables if they don't exist."""
+    if _is_sqlite:
+        # SQLite uses sync engine
+        Base.metadata.create_all(bind=engine)
+    else:
+        # PostgreSQL async engine — use run_sync
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
 # Register global exception handlers for the Phase 2 processing hierarchy.
 add_exception_handlers(app)

@@ -1,39 +1,21 @@
 /**
  * components/transcript/TranscriptList.tsx
  *
- * Renders the filtered transcript segment list.
- *
- * Performance:
- *   - Under 300 segments → plain mapped list (no overhead)
- *   - 300+ segments     → windowed list via @tanstack/react-virtual
- *     (only ~10-15 DOM nodes rendered at a time regardless of total count)
- *
- * Behaviour:
- *   - Auto-scrolls to the active search match when it changes
- *   - Highlights clicked timestamp rows
- *   - Passes highlight ranges down to each TranscriptCard
+ * Renders transcript segments with simple pagination.
+ * 50 items shown initially, "Load more" button adds 50 at a time.
+ * No virtualisation — avoids duplication bugs with TanStack Virtual.
  */
 
 "use client";
 
-import React, {
-  useRef,
-  useEffect,
-  useState,
-  useCallback,
-} from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import TranscriptCard from "./TranscriptCard";
 import EmptyTranscript from "./EmptyTranscript";
 import type { EnrichedSegment, HighlightRange } from "@/types/transcript";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const VIRTUALISE_THRESHOLD = 300;
-const ESTIMATED_ROW_HEIGHT = 120; // px — overestimate is fine for virtual
+const PAGE_SIZE = 50;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -50,7 +32,7 @@ export interface TranscriptListProps {
 }
 
 // ---------------------------------------------------------------------------
-// Skeleton rows shown while loading
+// Loading skeleton
 // ---------------------------------------------------------------------------
 
 function LoadingSkeleton() {
@@ -78,114 +60,6 @@ function LoadingSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
-// Plain (non-virtualised) list — under threshold
-// ---------------------------------------------------------------------------
-
-interface PlainListProps {
-  readonly segments: readonly EnrichedSegment[];
-  readonly highlights: Readonly<Record<number, readonly HighlightRange[]>>;
-  readonly activeMatchSegmentIndex: number | null;
-  readonly highlightedRow: number | null;
-  readonly onTimestampClick: (segIndex: number, seconds: number) => void;
-  readonly activeMatchRef: React.RefObject<HTMLElement | null>;
-}
-
-function PlainList({
-  segments,
-  highlights,
-  activeMatchSegmentIndex,
-  highlightedRow,
-  onTimestampClick,
-  activeMatchRef,
-}: PlainListProps) {
-  return (
-    <div className="space-y-3" role="list" aria-label="Transcript segments">
-      {segments.map((seg) => {
-        const isActive = seg.index === activeMatchSegmentIndex;
-        return (
-          <div key={seg.id} role="listitem">
-            <TranscriptCard
-              segment={seg}
-              highlights={highlights[seg.index]}
-              isActiveMatch={isActive}
-              isHighlighted={seg.index === highlightedRow}
-              onTimestampClick={(s) => onTimestampClick(seg.index, s)}
-              cardRef={isActive ? (activeMatchRef as React.Ref<HTMLElement>) : undefined}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Virtualised list — at or above threshold
-// ---------------------------------------------------------------------------
-
-interface VirtualListProps extends PlainListProps {
-  readonly containerRef: React.RefObject<HTMLDivElement | null>;
-}
-
-function VirtualList({
-  segments,
-  highlights,
-  activeMatchSegmentIndex,
-  highlightedRow,
-  onTimestampClick,
-  activeMatchRef,
-  containerRef,
-}: VirtualListProps) {
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const virtualizer = useVirtualizer({
-    count: segments.length,
-    getScrollElement: () => containerRef.current,
-    estimateSize: () => ESTIMATED_ROW_HEIGHT,
-    overscan: 10,
-  });
-
-  const items = virtualizer.getVirtualItems();
-
-  return (
-    <div
-      style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}
-      role="list"
-      aria-label="Transcript segments"
-    >
-      {items.map((vItem) => {
-        const seg = segments[vItem.index];
-        const isActive = seg.index === activeMatchSegmentIndex;
-        return (
-          <div
-            key={seg.id}
-            role="listitem"
-            data-index={vItem.index}
-            ref={virtualizer.measureElement}
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: "100%",
-              transform: `translateY(${vItem.start}px)`,
-              paddingBottom: "12px",
-            }}
-          >
-            <TranscriptCard
-              segment={seg}
-              highlights={highlights[seg.index]}
-              isActiveMatch={isActive}
-              isHighlighted={seg.index === highlightedRow}
-              onTimestampClick={(s) => onTimestampClick(seg.index, s)}
-              cardRef={isActive ? (activeMatchRef as React.Ref<HTMLElement>) : undefined}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -198,33 +72,40 @@ export default function TranscriptList({
   onClearSearch,
   hasActiveSearch,
 }: TranscriptListProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const activeMatchRef = useRef<HTMLElement>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [highlightedRow, setHighlightedRow] = useState<number | null>(null);
+  const activeMatchRef = useRef<HTMLDivElement>(null);
+  const [prevSegments, setPrevSegments] = useState(segments);
 
-  // Derive which segment index the active match points to
-  const activeMatchSegmentIndex: number | null =
-    matchingSegmentIndices.length > 0
-      ? (matchingSegmentIndices[activeMatchIndex % matchingSegmentIndices.length] ?? null)
-      : null;
+  // Reset pagination when segments change (filter/search)
+  if (prevSegments !== segments) {
+    setPrevSegments(segments);
+    setVisibleCount(PAGE_SIZE);
+  }
 
-  // Scroll to active match when it changes
+  // Debug: check for duplicates
+  if (typeof window !== "undefined" && segments.length > 0) {
+    const ids = segments.map((s) => s.id);
+    const uniqueIds = new Set(ids);
+    if (ids.length !== uniqueIds.size) {
+      console.warn(`⚠️ DUPLICATE SEGMENTS DETECTED: ${ids.length} total, ${uniqueIds.size} unique`);
+    }
+  }
+
+  // Scroll to active search match
   useEffect(() => {
     if (activeMatchRef.current) {
-      activeMatchRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+      activeMatchRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-  }, [activeMatchIndex, activeMatchSegmentIndex]);
+  }, [activeMatchIndex]);
 
-  const handleTimestampClick = useCallback(
-    (segIndex: number) => {
-      setHighlightedRow(segIndex);
-      // Future: seek media player to _seconds
-    },
-    []
-  );
+  const handleTimestampClick = useCallback((segIndex: number) => {
+    setHighlightedRow(segIndex);
+  }, []);
+
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount((prev) => prev + PAGE_SIZE);
+  }, []);
 
   if (isLoading) return <LoadingSkeleton />;
 
@@ -237,29 +118,50 @@ export default function TranscriptList({
     );
   }
 
-  const useVirtual = segments.length >= VIRTUALISE_THRESHOLD;
+  const activeMatchSegmentIndex =
+    matchingSegmentIndices.length > 0
+      ? matchingSegmentIndices[activeMatchIndex % matchingSegmentIndices.length]
+      : null;
 
-  const sharedProps: PlainListProps = {
-    segments,
-    highlights,
-    activeMatchSegmentIndex,
-    highlightedRow,
-    onTimestampClick: handleTimestampClick,
-    activeMatchRef,
-  };
+  const visibleSegments = segments.slice(0, visibleCount);
+  const hasMore = visibleCount < segments.length;
 
-  if (useVirtual) {
-    return (
-      <div
-        ref={containerRef}
-        className="overflow-y-auto"
-        style={{ maxHeight: "70vh" }}
-        aria-label="Virtualised transcript list"
-      >
-        <VirtualList {...sharedProps} containerRef={containerRef} />
-      </div>
-    );
-  }
+  return (
+    <div className="space-y-3" role="list" aria-label="Transcript segments">
+      {visibleSegments.map((seg) => {
+        const isActive = seg.index === activeMatchSegmentIndex;
+        return (
+          <div
+            key={seg.id}
+            role="listitem"
+            ref={isActive ? (activeMatchRef as React.RefObject<HTMLDivElement>) : undefined}
+          >
+            <TranscriptCard
+              segment={seg}
+              highlights={highlights[seg.index]}
+              isActiveMatch={isActive}
+              isHighlighted={seg.index === highlightedRow}
+              onTimestampClick={() => handleTimestampClick(seg.index)}
+            />
+          </div>
+        );
+      })}
 
-  return <PlainList {...sharedProps} />;
+      {hasMore && (
+        <div className="flex items-center justify-center gap-3 pt-4 pb-8">
+          <span className="text-xs text-slate-400">
+            Showing {visibleCount} of {segments.length}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleLoadMore}
+            className="border-slate-200 text-slate-600 hover:bg-slate-50"
+          >
+            Load {Math.min(PAGE_SIZE, segments.length - visibleCount)} more
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 }
