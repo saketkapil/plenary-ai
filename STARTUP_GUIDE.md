@@ -88,3 +88,12 @@ Transcript + Embeddings + Intelligence
 - ✅ Audio transcription: Working
 - ✅ Task execution: Working
 - ⚠ FastAPI HTTP: Hangs on first request (use Python scripts)
+# When installing new packages, always use a clean pip install:
+pip install --upgrade pip
+pip install -r requirements.txt
+
+# NOT just:
+pip install <new-package>  # ❌ Can corrupt existing deps
+
+# If something breaks, rebuild:
+rm -r venv && python -m venv venv && pip install -r requirements.txt

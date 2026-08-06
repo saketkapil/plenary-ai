@@ -1,208 +1,157 @@
-aiohappyeyeballs==2.7.1
-aiohttp==3.14.2
-aiosignal==1.4.0
-aiosqlite==0.22.1
-alembic==1.18.5
-annotated-doc==0.0.4
-annotated-types==0.7.0
-anyio==4.14.2
-asteroid-filterbanks==0.4.0
-attrs==26.1.0
-banks==2.4.5
-certifi==2024.7.4
-charset-normalizer==3.4.9
-click==8.4.2
-colorama==0.4.6
-colorlog==6.11.0
-contourpy==1.3.3
-cycler==0.12.1
-dataclasses-json==0.6.7
-decorator==5.3.1
-defusedxml==0.7.1
-Deprecated==1.3.1
-dirtyjson==1.0.8
-distro==1.9.0
-easyocr==1.7.2
-einops==0.8.2
-fastapi==0.139.2
-ffmpeg-python==0.2.0
-filelock==3.32.0
-filetype==1.2.0
-fonttools==4.63.0
-frozenlist==1.8.0
-fsspec==2024.6.0
-future==1.0.0
-googleapis-common-protos==1.75.0
-greenlet==3.5.4
-griffe==2.1.0
-griffecli==2.1.0
-griffelib==2.1.0
-groq==0.37.1
-grpcio==1.82.1
-h11==0.16.0
-hf-xet==1.5.2
-httpcore==1.0.9
-httpx==0.28.1
-huggingface_hub==1.24.0
-idna==3.18
-ImageIO==2.37.4
-imageio-ffmpeg==0.6.0
-Jinja2==3.1.6
-jiter==0.16.0
-joblib==1.5.3
-jsonpatch==1.33
-jsonpointer==3.1.1
-julius==0.2.8
-kiwisolver==1.5.0
-langchain==1.3.14
-langchain-core==1.5.0
-langchain-protocol==0.0.18
-langgraph==1.2.9
-langgraph-checkpoint==4.1.1
-langgraph-prebuilt==1.1.0
-langgraph-sdk==0.4.2
-langsmith==0.10.9
-lazy-loader==0.5
-lightning==2.6.5
-lightning-utilities==0.15.3
-llama-index==0.14.23
-llama-index-core==0.14.23
-llama-index-embeddings-openai==0.6.0
-llama-index-instrumentation==0.5.0
-llama-index-llms-openai==0.7.10
-llama-index-workflows==2.22.2
-llvmlite==0.48.0
-Mako==1.3.12
-markdown-it-py==4.2.0
-MarkupSafe==3.0.3
-marshmallow==3.26.2
-matplotlib==3.8.4
-mdurl==0.1.2
-more-itertools==11.1.0
-moviepy==2.2.1
-mpmath==1.3.0
-multidict==6.7.1
-mypy_extensions==1.1.0
-narwhals==2.24.0
-nest-asyncio==1.6.0
-networkx==3.6.1
-ninja==1.13.0
-nltk==3.10.0
-numba==0.66.0
-numpy==2.0.2
-openai==2.46.0
-# openai-whisper==20250625  # Removed - conflicts with newer numpy
-opencv-python-headless==4.8.1.78
-opentelemetry-api==1.44.0
-opentelemetry-exporter-otlp==1.44.0
-opentelemetry-exporter-otlp-proto-common==1.44.0
-opentelemetry-exporter-otlp-proto-grpc==1.44.0
-opentelemetry-exporter-otlp-proto-http==1.44.0
-opentelemetry-proto==1.44.0
-opentelemetry-sdk==1.44.0
-opentelemetry-semantic-conventions==0.65b0
-optuna==4.9.0
-orjson==3.11.9
-ormsgpack==1.12.2
-packaging==26.2
-pandas==2.2.0
-pgvector==0.5.0
-pillow==11.3.0
-platformdirs==4.11.0
-primePy==1.3
-proglog==0.1.12
-propcache==0.5.2
-protobuf==7.35.1
-psycopg2-binary==2.9.12
+# ============================================================================
+# Production Requirements.txt for Plenary AI Meeting Intelligence System
+# ============================================================================
+# This file contains all dependencies for Phases 1-7
+# Install with: pip install -r requirements.txt
+# ============================================================================
+
+# ============================================================================
+# Phase 1: Core Framework
+# ============================================================================
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+pydantic-core==2.14.0
+SQLAlchemy==2.0.23
+alembic==1.12.1
+psycopg2-binary==2.9.9
+python-dotenv==1.0.0
+python-multipart==0.0.6
+
+# ============================================================================
+# Phase 2: Audio & Processing (ASR, Diarization, OCR)
+# ============================================================================
+# Speech-to-text
+faster-whisper==1.0.3
+openai-whisper==20231117
+
+# Speaker diarization
 pyannote-audio==4.0.7
 pyannote-core==6.0.1
 pyannote-database==6.1.1
 pyannote-metrics==4.1
 pyannote-pipeline==4.0.0
-pyannoteai-sdk==0.4.0
-pyclipper==1.4.0
-pydantic==2.13.4
-pydantic_core==2.46.4
+
+# OCR
+easyocr==1.7.0
+PaddleOCR==2.7.0.3
+
+# Audio processing
+librosa==0.10.0
 pydub==0.25.1
-Pygments==2.20.0
-pyparsing==3.3.2
-python-bidi==0.6.11
-python-dateutil==2.9.0.post0
-python-dotenv==1.2.2
-python-multipart==0.0.32
-pytorch-lightning==2.6.5
-pytorch-metric-learning==2.9.0
-PyYAML==6.0.3
-regex==2024.5.15
-requests==2.34.2
-requests-toolbelt==1.0.0
-rich==15.0.0
-safetensors==0.8.0
-scikit-image==0.26.0
-scikit-learn==1.9.0
-scipy==1.17.1
-sentence-transformers==5.6.0
-setuptools==83.0.0
-shapely==2.1.2
-shellingham==1.5.4
-six==1.17.0
-sniffio==1.3.1
-sortedcontainers==2.4.0
-SQLAlchemy==2.0.51
-starlette==1.3.1
-sympy==1.14.0
-tenacity==9.1.4
-threadpoolctl==3.6.0
-tifffile==2026.3.3
-tiktoken==0.13.0
-tinytag==2.2.1
-tokenizers==0.22.2
-torch==2.13.0
-torch-audiomentations==0.12.0
-torch_pitch_shift==1.2.5
-torchaudio==2.11.0
-torchcodec==0.15.0
-torchmetrics==1.9.0
-torchvision==0.28.0
-tqdm==4.69.0
-transformers==5.14.1
-typer==0.27.0
-typing-inspect==0.9.0
-typing-inspection==0.4.2
-typing_extensions==4.16.0
-tzdata==2024.1
-urllib3==2.7.0
-uuid_utils==0.17.0
-uvicorn==0.51.0
-websockets==15.0.1
-wrapt==2.2.2
-xxhash==3.8.1
-yarl==1.24.5
-zstandard==0.25.0
+soundfile==0.12.1
+scipy==1.11.4
+numpy==1.24.3
 
-# Storage / Cloud
-supabase==2.4.0
+# Video/Image processing
+opencv-python-headless==4.8.1.78
+Pillow==10.1.0
+imageio==2.33.1
+imageio-ffmpeg==0.4.9
+ffmpeg-python==0.2.1
+moviepy==1.0.3
 
-# Phase 2 — Background processing
-celery==5.4.0
-redis==5.2.1
+# ============================================================================
+# Phase 2: Embeddings & Vector Search
+# ============================================================================
+sentence-transformers==2.2.2
+scikit-learn==1.3.2
+chromadb==0.4.15
+pgvector==0.5.1
 
-# Audio transcription (required for Whisper)
-faster-whisper==1.0.3
+# ============================================================================
+# Phase 3: LLM Integration & RAG
+# ============================================================================
+langchain==0.0.354
+langchain-core==0.1.5
+groq==0.4.1
+openai==1.3.7
+llama-index==0.9.26
+llama-index-core==0.9.26
 
-# Testing (optional)
-# pytest==8.3.5
-# pytest-asyncio==0.24.0
+# ============================================================================
+# Phase 4: Multi-Agent LangGraph
+# ============================================================================
+langgraph==0.1.0
+langgraph-checkpoint==0.0.0
+langchain-groq==0.0.1
+langsmith==0.0.83
 
-# Phase 4 — Multi-Agent LangGraph
-langchain-groq==1.1.3
-asyncpg==0.31.0
+# ============================================================================
+# Phase 5: Storage & Monitoring
+# ============================================================================
+supabase==2.3.4
+celery==5.3.4
+redis==5.0.1
+asyncpg==0.29.0
+aioredis==2.0.1
 
-# Email validation (required by Pydantic for email fields)
-email-validator==2.3.0
-# Phase 7: AI Evaluation & Benchmarking
-deepeval==0.11.0
-ragas==0.1.10
-langsmith==0.1.0
-pytest==8.0.0
-pytest-asyncio==0.24.0
+# ============================================================================
+# Phase 6: AI Optimization
+# ============================================================================
+# (Core dependencies already included above)
+
+# ============================================================================
+# Phase 7: Evaluation & Benchmarking
+# ============================================================================
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+deepeval==0.21.3
+ragas==0.0.87
+
+# ============================================================================
+# Utilities & Dependencies
+# ============================================================================
+requests==2.31.0
+httpx==0.25.2
+aiohttp==3.9.1
+tenacity==8.2.3
+tqdm==4.66.1
+click==8.1.7
+typer==0.9.0
+rich==13.7.0
+pyyaml==6.0.1
+python-dateutil==2.8.2
+pytz==2023.3
+certifi==2023.7.22
+
+# ============================================================================
+# Data Processing
+# ============================================================================
+pandas==2.1.3
+marshmallow==3.20.1
+orjson==3.9.10
+msgpack==1.0.7
+jinja2==3.1.2
+
+# ============================================================================
+# Machine Learning & NLP
+# ============================================================================
+torch==2.1.1
+torchvision==0.16.1
+torchaudio==2.1.1
+transformers==4.35.2
+tokenizers==0.15.0
+sentencepiece==0.1.99
+
+# ============================================================================
+# Authentication & Security
+# ============================================================================
+PyJWT==2.8.1
+bcrypt==4.1.1
+python-jose==3.3.0
+email-validator==2.1.0
+
+# ============================================================================
+# Async & Concurrency
+# ============================================================================
+anyio==4.1.0
+greenlet==3.0.1
+gevent==23.9.1
+
+# ============================================================================
+# Rate Limiting & Monitoring
+# ============================================================================
+slowapi==0.1.9
+prometheus-client==0.18.0
