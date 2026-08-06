@@ -302,7 +302,10 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             final_progress = 100 if result else 0
         else:
             # mock path — used in tests (task_always_eager=True)
-            with ProcessingService() as service:
+            # Pass MockAI() explicitly so ProcessingService never reads the
+            # frozen settings.AI_PROVIDER (which may be "real" from .env).
+            from backend.services.ai.mock import MockAI
+            with ProcessingService(ai_client=MockAI()) as service:
                 meeting = service.process(meeting_id)
             final_status = meeting.status if meeting else MeetingStatus.SUMMARY_READY.value
             final_progress = meeting.progress if meeting else 100
