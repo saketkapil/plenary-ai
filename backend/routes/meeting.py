@@ -744,6 +744,10 @@ async def trigger_meeting_intelligence(
                 requested_caps=request.capabilities,
                 db=sync_db,
                 user_id=current_user.id,
+                include_timeline=True,
+                include_speaker_insights=True,
+                include_insights=AgentCapability.INSIGHTS in request.capabilities,
+                include_recommendations=AgentCapability.RECOMMENDATIONS in request.capabilities,
             )
         finally:
             sync_db.close()
