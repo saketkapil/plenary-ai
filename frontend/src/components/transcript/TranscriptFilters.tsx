@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import SpeakerBadge from "./SpeakerBadge";
 import {
-  SPEAKER_COLORS,
   getSpeakerColorIndex,
   getSpeakerInitials,
 } from "@/types/transcript";
@@ -61,7 +60,6 @@ export default function TranscriptFilters({
   className,
 }: TranscriptFiltersProps) {
   const activeCount = activeFilterCount(filters);
-  const isFiltered = totalVisible < totalAll;
 
   const handleReset = () => {
     onFiltersChange({ speaker: null, sort: "asc" });

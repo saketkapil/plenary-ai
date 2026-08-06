@@ -22,7 +22,6 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { cn } from "@/lib/utils";
 import { useTranscript } from "@/hooks/useTranscript";
 import TranscriptHeader from "./TranscriptHeader";
 import TranscriptStatistics from "./TranscriptStatistics";

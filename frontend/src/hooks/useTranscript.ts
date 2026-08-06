@@ -21,13 +21,11 @@ import {
   useState,
   useMemo,
   useCallback,
-  useRef,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getTranscript, getMeetingMeta } from "@/services/transcript.service";
 import {
   enrichSegment,
-  buildSpeakerOrderMap,
   computeStats,
   findHighlightRanges,
 } from "@/types/transcript";
@@ -102,8 +100,7 @@ export function useTranscript(
   // ── Enrich segments ───────────────────────────────────────────────────────
   const segments: readonly EnrichedSegment[] = useMemo(() => {
     const raw = transcriptQuery.data?.segments ?? [];
-    const orderMap = buildSpeakerOrderMap(raw);
-    return raw.map((seg, i) => enrichSegment(seg, i, orderMap));
+    return raw.map((seg, i) => enrichSegment(seg, i));
   }, [transcriptQuery.data]);
 
   // ── Speaker options ───────────────────────────────────────────────────────

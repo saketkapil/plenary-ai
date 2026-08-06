@@ -21,10 +21,8 @@ import React, {
   useEffect,
   useState,
   useCallback,
-  useMemo,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import TranscriptCard from "./TranscriptCard";
 import EmptyTranscript from "./EmptyTranscript";
@@ -138,6 +136,7 @@ function VirtualList({
   activeMatchRef,
   containerRef,
 }: VirtualListProps) {
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: segments.length,
     getScrollElement: () => containerRef.current,
@@ -220,7 +219,7 @@ export default function TranscriptList({
   }, [activeMatchIndex, activeMatchSegmentIndex]);
 
   const handleTimestampClick = useCallback(
-    (segIndex: number, _seconds: number) => {
+    (segIndex: number) => {
       setHighlightedRow(segIndex);
       // Future: seek media player to _seconds
     },

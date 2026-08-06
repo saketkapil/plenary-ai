@@ -11,7 +11,6 @@
 import React, { useCallback, useState } from "react";
 import { Copy, Bookmark, Share2, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Tooltip } from "@/components/ui/tooltip";
 import SpeakerBadge from "./SpeakerBadge";
 import TranscriptTimestamp from "./TranscriptTimestamp";
 import type { EnrichedSegment, HighlightRange } from "@/types/transcript";

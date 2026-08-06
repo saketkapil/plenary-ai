@@ -11,7 +11,7 @@
  *   - Keyboard: Enter → next match, Shift+Enter → prev match, Escape → clear
  */
 
-import React, { useRef, useEffect } from "react";
+import React, { useRef } from "react";
 import { Search, X, ChevronUp, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +53,7 @@ export default function TranscriptSearch({
     }
     if (e.key === "Enter") {
       e.preventDefault();
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
       e.shiftKey ? onPrev() : onNext();
     }
   };

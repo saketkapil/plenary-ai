@@ -267,8 +267,7 @@ export function findHighlightRanges(
  */
 export function enrichSegment(
   seg: TranscriptSegment,
-  index: number,
-  speakerOrder: Map<string, number>
+  index: number
 ): EnrichedSegment {
   const label = seg.speaker?.trim() || "Unknown";
   return {

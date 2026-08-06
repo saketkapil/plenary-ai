@@ -30,9 +30,10 @@ export default function LoginPage() {
         localStorage.setItem("access_token", response.data.access_token);
         router.push("/intelligence?meetingId=65");
       }
-    } catch (err: any) {
+    } catch (err) {
+      const error = err as { response?: { data?: { detail?: string } } };
       setError(
-        err.response?.data?.detail || "Login failed. Please check your credentials."
+        error.response?.data?.detail ?? "Login failed. Please check your credentials."
       );
     } finally {
       setLoading(false);
