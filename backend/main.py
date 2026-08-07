@@ -39,6 +39,7 @@ from backend.routes import analytics as analytics_routes
 from backend.routes import config as config_routes
 from backend.routes import monitoring as monitoring_routes
 from backend.routes import intelligence as intelligence_routes
+from backend.routes import chat as chat_routes
 from backend.core.exceptions import add_exception_handlers
 from backend.database.database import get_db
 
@@ -90,6 +91,7 @@ app.include_router(analytics_routes.router)
 app.include_router(config_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(intelligence_routes.router)
+app.include_router(chat_routes.router)
 
 # ── /api/v1 prefixed routes (Phase 5 Module 8 — API versioning) ─────────────
 # search_routes first here too, for the same reason.
@@ -99,6 +101,7 @@ app.include_router(meeting_routes.router, prefix="/api/v1")
 app.include_router(processing_routes.router, prefix="/api/v1")
 app.include_router(websocket_routes.router, prefix="/api/v1")
 app.include_router(sse_routes.router, prefix="/api/v1")
+app.include_router(chat_routes.router, prefix="/api/v1")
 app.include_router(admin_routes.router, prefix="/api/v1")
 app.include_router(analytics_routes.router, prefix="/api/v1")
 app.include_router(config_routes.router, prefix="/api/v1")

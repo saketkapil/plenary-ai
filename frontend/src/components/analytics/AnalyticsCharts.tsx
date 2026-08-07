@@ -58,6 +58,10 @@ const TRUNC = (v: string) => v.length > 12 ? v.slice(0, 11) + "…" : v;
 export default function AnalyticsCharts({
   sentimentData, riskDistribution, timelineActivity, kpis, isLoading = false,
 }: Props) {
+  // Spread readonly arrays into mutable copies for Recharts compatibility
+  const mutableRiskDist = [...riskDistribution];
+  const mutableTimeline = [...timelineActivity];
+  const mutableSentiment = [...sentimentData];
 
   if (isLoading) return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -104,10 +108,10 @@ export default function AnalyticsCharts({
           ) : (
             <ResponsiveContainer width="100%" height={220}>
               <PieChart>
-                <Pie data={riskDistribution} dataKey="value" nameKey="name" cx="50%" cy="50%"
+                <Pie data={mutableRiskDist} dataKey="value" nameKey="name" cx="50%" cy="50%"
                   outerRadius={80} paddingAngle={3}
                   label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
-                  {riskDistribution.map((d, i) => <Cell key={i} fill={d.color} />)}
+                  {mutableRiskDist.map((d, i) => <Cell key={i} fill={d.color} />)}
                 </Pie>
                 <RTooltip content={<ChartTip />} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
@@ -118,14 +122,14 @@ export default function AnalyticsCharts({
       </Card>
 
       {/* Sentiment per Speaker */}
-      {sentimentData.length > 0 && (
+      {mutableSentiment.length > 0 && (
         <Card className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <CardHeader className="pb-2 pt-5 px-5">
             <CardTitle className="text-sm font-semibold text-slate-900">Sentiment by Speaker</CardTitle>
           </CardHeader>
           <CardContent className="px-5 pb-5">
             <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={[...sentimentData]} margin={{ top: 0, right: 10, left: -10, bottom: 0 }}>
+              <BarChart data={mutableSentiment} margin={{ top: 0, right: 10, left: -10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis dataKey="label" tick={TICK} tickFormatter={TRUNC} />
                 <YAxis tick={TICK} domain={[0, 100]} unit="%" />
@@ -142,20 +146,20 @@ export default function AnalyticsCharts({
       )}
 
       {/* Timeline Activity */}
-      {timelineActivity.length > 0 && (
+      {mutableTimeline.length > 0 && (
         <Card className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <CardHeader className="pb-2 pt-5 px-5">
             <CardTitle className="text-sm font-semibold text-slate-900">Timeline Activity</CardTitle>
           </CardHeader>
           <CardContent className="px-5 pb-5">
             <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={[...timelineActivity]} margin={{ top: 0, right: 10, left: -10, bottom: 0 }}>
+              <BarChart data={mutableTimeline} margin={{ top: 0, right: 10, left: -10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={TICK} tickFormatter={TRUNC} />
                 <YAxis tick={TICK} />
                 <RTooltip content={<ChartTip />} />
                 <Bar dataKey="count" name="Events" radius={[4, 4, 0, 0]}>
-                  {timelineActivity.map((d, i) => <Cell key={i} fill={d.color} />)}
+                  {mutableTimeline.map((d, i) => <Cell key={i} fill={d.color} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

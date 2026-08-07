@@ -29,6 +29,7 @@ Expected: `celery@DESKTOP-9DCLLBT ready`
 
 ## Process Meetings
 
+
 ### Option 1: Direct Python (Recommended - Works Now)
 ```powershell
 python -c "
