@@ -57,14 +57,15 @@ if _is_sqlite:
 # Register a startup event handler to initialize tables asynchronously
 @app.on_event("startup")
 async def create_tables():
-    """Create all tables if they don't exist."""
+    """Create all tables on startup."""
+
+    # SQLite tables are already created above using sync_engine.
     if _is_sqlite:
-        # SQLite uses sync engine
-        Base.metadata.create_all(bind=engine)
-    else:
-        # PostgreSQL async engine — use run_sync
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+        return
+
+    # PostgreSQL
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
 
 # Register global exception handlers.
 add_exception_handlers(app)
