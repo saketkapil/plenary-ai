@@ -25,7 +25,7 @@ class IntelligenceRequest(BaseModel):
 @router.post("/{meeting_id}/intelligence")
 async def get_meeting_intelligence(
     meeting_id: int,
-    db: AsyncSession = Depends(get_db),
+    db=Depends(get_db),
     current_user: User = Depends(get_current_user),
     body: Optional[IntelligenceRequest] = None,
 ) -> MeetingIntelligenceResult:
@@ -35,11 +35,15 @@ async def get_meeting_intelligence(
     Returns executive brief, summary, action items, decisions,
     risk analysis, timeline, speaker insights, and recommendations.
     """
-    # Verify meeting exists and belongs to current user (async)
-    result = await db.execute(
-        select(Meeting).filter(Meeting.id == meeting_id)
-    )
-    meeting = result.scalars().first()
+    # Support both sync (SQLite) and async (PostgreSQL) sessions
+    from sqlalchemy.ext.asyncio import AsyncSession as _AsyncSession
+    if isinstance(db, _AsyncSession):
+        result = await db.execute(
+            select(Meeting).filter(Meeting.id == meeting_id)
+        )
+        meeting = result.scalars().first()
+    else:
+        meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
 
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")

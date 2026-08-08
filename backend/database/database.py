@@ -46,20 +46,16 @@ if not DATABASE_URL:
 
 # Convert standard PostgreSQL URL to async PostgreSQL URL
 # postgresql://... → postgresql+asyncpg://...
-# SQLite URLs are left as-is (used in tests — no async driver needed)
+# sqlite:///...   → sqlite+aiosqlite:///... (async SQLite via aiosqlite)
 if DATABASE_URL.startswith("postgresql://"):
     ASYNC_DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
 elif DATABASE_URL.startswith("postgres://"):
     ASYNC_DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
+elif DATABASE_URL.startswith("sqlite:///") and "+aiosqlite" not in DATABASE_URL:
+    ASYNC_DATABASE_URL = DATABASE_URL.replace("sqlite:///", "sqlite+aiosqlite:///", 1)
 else:
     ASYNC_DATABASE_URL = DATABASE_URL
 
-# ---------------------------------------------------------
-# STEP 2: Create the Async SQLAlchemy Engine (for FastAPI routes)
-# ---------------------------------------------------------
-# For SQLite (test environments) we fall back to a sync engine wrapped
-# as a no-op so imports don't fail. Async routes use the sync path via
-# the test's dependency override.
 _is_sqlite = DATABASE_URL.startswith("sqlite")
 
 # FDB-9 — SQLite / Postgres test-production parity gap (documented 2026-08-02)
@@ -113,12 +109,14 @@ _is_sqlite = DATABASE_URL.startswith("sqlite")
 # ─────────────────────────────────────────────────────────────────────────────
 
 if _is_sqlite:
-    # Tests override get_db() via app.dependency_overrides, so the async
-    # engine is never actually used. Create a minimal sync engine instead.
-    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
-    # Wrap as a fake async engine placeholder so code that does
-    # `from database import engine` doesn't crash.
-    _async_engine = None
+    # Use aiosqlite for async SQLite support — same async engine pattern as
+    # PostgreSQL so all routes work without sync/async switching.
+    engine = create_async_engine(
+        ASYNC_DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        echo=False,
+    )
+    _async_engine = engine
 else:
     # FDB-4: Explicit pool settings sized for Supabase's connection limits.
     #
@@ -170,11 +168,10 @@ else:
 # apply: each Celery worker process will hold up to pool_size + max_overflow
 # connections, so account for the number of concurrent workers when sizing.
 if _is_sqlite:
-    # SQLite does not support connection pool arguments (pool_size,
-    # max_overflow, etc.) — it uses SingletonThreadPool which has no
-    # configurable pool. Use a minimal engine for test environments.
+    # Sync engine for Celery/background tasks — strip aiosqlite driver prefix
+    _sync_sqlite_url = DATABASE_URL.replace("sqlite+aiosqlite:///", "sqlite:///")
     sync_engine = create_engine(
-        DATABASE_URL,
+        _sync_sqlite_url,
         connect_args={"check_same_thread": False},
     )
 else:
@@ -207,12 +204,13 @@ SessionLocal = sessionmaker(
 # STEP 3: Create an AsyncSessionLocal factory
 # ---------------------------------------------------------
 if _is_sqlite:
-    # Tests use sync sessions via dependency override — AsyncSessionLocal
-    # is defined but will never be called in the test environment.
+    # Use async session for SQLite via aiosqlite — same as PostgreSQL.
     AsyncSessionLocal = sessionmaker(
+        engine,
+        class_=AsyncSession,
         autocommit=False,
         autoflush=False,
-        bind=engine,
+        expire_on_commit=False,
     )
 else:
     AsyncSessionLocal = sessionmaker(
