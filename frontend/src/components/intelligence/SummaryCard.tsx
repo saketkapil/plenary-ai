@@ -21,7 +21,7 @@ import React, { useState, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -234,9 +234,9 @@ export default function SummaryCard({
     executiveSummary && `## Executive Summary\n\n${executiveSummary}`,
     detailedSummary && `## Detailed Summary\n\n${detailedSummary}`,
     topicSummaries.length > 0 &&
-      `## Topic Breakdown\n\n${topicSummaries
-        .map((t) => `### ${t.topic}\n\n${t.summary}`)
-        .join("\n\n")}`,
+    `## Topic Breakdown\n\n${topicSummaries
+      .map((t) => `### ${t.topic}\n\n${t.summary}`)
+      .join("\n\n")}`,
   ]
     .filter(Boolean)
     .join("\n\n");

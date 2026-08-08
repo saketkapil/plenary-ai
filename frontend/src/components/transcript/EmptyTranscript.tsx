@@ -19,7 +19,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/Button";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -143,8 +143,8 @@ export default function EmptyTranscript({
           {variant === "no-match" && searchQuery
             ? `No segments contain "${searchQuery}". Try a different keyword or clear your filters.`
             : errorMessage && variant === "error"
-            ? errorMessage
-            : config.description}
+              ? errorMessage
+              : config.description}
         </p>
       </div>
 

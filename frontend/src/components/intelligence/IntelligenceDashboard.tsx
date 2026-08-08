@@ -27,7 +27,7 @@
 
 import React, { useCallback } from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
@@ -309,7 +309,7 @@ export default function IntelligenceDashboard({
 
   // Questions come from QA results in intelligence result
   // Fallback to 0 if QA is not available (not currently generated)
-  const questionCount = intelligence?.qa && typeof intelligence.qa === 'object' && 'total' in intelligence.qa 
+  const questionCount = intelligence?.qa && typeof intelligence.qa === 'object' && 'total' in intelligence.qa
     ? (intelligence.qa as Record<string, unknown>).total as number
     : 0;
 

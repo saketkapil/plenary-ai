@@ -1,56 +1,109 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
-import { cva, type VariantProps } from "class-variance-authority"
+import { cn } from "@/lib/utils";
+import { forwardRef } from "react";
 
-import { cn } from "@/lib/utils"
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
+type Size = "sm" | "md" | "lg" | "icon" | "icon-sm";
 
-const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-xs/relaxed font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
-        outline:
-          "border-border hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:bg-input/30",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-        ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
-        destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default:
-          "h-7 gap-1 px-2 text-xs/relaxed has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        xs: "h-5 gap-1 rounded-sm px-2 text-[0.625rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-2.5",
-        sm: "h-6 gap-1 px-2 text-xs/relaxed has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        lg: "h-8 gap-1 px-2.5 text-xs/relaxed has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
-        icon: "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-xs": "size-5 rounded-sm [&_svg:not([class*='size-'])]:size-2.5",
-        "icon-sm": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-lg": "size-8 [&_svg:not([class*='size-'])]:size-4",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  }
-)
-
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
-  return (
-    <ButtonPrimitive
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
-  )
+interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+    variant?: Variant;
+    size?: Size;
+    loading?: boolean;
+    icon?: React.ReactNode;
 }
 
-export { Button, buttonVariants }
+const VARIANT_STYLES: Record<Variant, React.CSSProperties> = {
+    primary: {
+        background: "var(--primary)",
+        color: "white",
+        border: "1px solid var(--primary-dark)",
+    },
+    secondary: {
+        background: "white",
+        color: "var(--primary)",
+        border: "1px solid var(--border-strong)",
+    },
+    ghost: {
+        background: "transparent",
+        color: "var(--text-secondary)",
+        border: "1px solid transparent",
+    },
+    danger: {
+        background: "#FEF2F2",
+        color: "#B91C1C",
+        border: "1px solid #FECACA",
+    },
+    outline: {
+        background: "transparent",
+        color: "var(--text-primary)",
+        border: "1px solid var(--border-strong)",
+    },
+};
+
+const HOVER_CLASSES: Record<Variant, string> = {
+    primary: "hover:opacity-90",
+    secondary: "hover:bg-gray-50",
+    ghost: "hover:bg-gray-100",
+    danger: "hover:bg-red-100",
+    outline: "hover:bg-gray-50",
+};
+
+const SIZE_STYLES: Record<Size, string> = {
+    sm: "h-7 px-3 text-xs gap-1.5",
+    md: "h-9 px-4 text-sm gap-2",
+    lg: "h-11 px-5 text-base gap-2.5",
+    icon: "h-9 w-9 p-0",
+    "icon-sm": "h-7 w-7 p-0",
+};
+
+const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+    (
+        {
+            variant = "primary",
+            size = "md",
+            loading = false,
+            icon,
+            children,
+            className,
+            disabled,
+            style,
+            ...props
+        },
+        ref
+    ) => {
+        const isDisabled = disabled || loading;
+
+        return (
+            <button
+                ref={ref}
+                disabled={isDisabled}
+                className={cn(
+                    "inline-flex items-center justify-center font-medium rounded-md",
+                    "transition-all duration-[var(--duration-fast)]",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2",
+                    "disabled:opacity-50 disabled:cursor-not-allowed",
+                    SIZE_STYLES[size],
+                    HOVER_CLASSES[variant],
+                    className
+                )}
+                style={{ ...VARIANT_STYLES[variant], ...style }}
+                aria-busy={loading}
+                {...props}
+            >
+                {loading ? (
+                    <span
+                        className="h-3.5 w-3.5 rounded-full border-2 border-t-transparent animate-spin flex-shrink-0"
+                        style={{ borderColor: "currentColor", borderTopColor: "transparent" }}
+                        aria-hidden="true"
+                    />
+                ) : (
+                    icon && <span className="flex-shrink-0" aria-hidden="true">{icon}</span>
+                )}
+                {children && <span>{children}</span>}
+            </button>
+        );
+    }
+);
+
+Button.displayName = "Button";
+export { Button };
+export default Button;

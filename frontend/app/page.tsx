@@ -1,27 +1,30 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import { Brain } from "lucide-react";
-import Link from "next/link";
 
 export default function Home() {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isLoading) {
+      router.replace(user ? "/dashboard" : "/login");
+    }
+  }, [isLoading, user, router]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <div className="text-center max-w-md px-4">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-600 mx-auto mb-6">
-          <Brain className="h-8 w-8 text-white" />
-        </div>
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">
-          Plenary AI
-        </h1>
-        <p className="text-slate-600 mb-8">
-          AI-Powered Meeting Intelligence Dashboard
-        </p>
-        <Link
-          href="/login"
-          className="inline-block w-full bg-indigo-600 text-white font-medium py-3 rounded-lg hover:bg-indigo-700 transition-colors"
+    <div className="flex min-h-screen items-center justify-center" style={{ background: "var(--bg-base)" }}>
+      <div className="flex flex-col items-center gap-4">
+        <div
+          className="flex h-12 w-12 items-center justify-center rounded-xl animate-pulse"
+          style={{ background: "var(--primary)" }}
         >
-          Get Started
-        </Link>
+          <Brain className="h-6 w-6 text-white" aria-hidden="true" />
+        </div>
+        <p className="text-sm" style={{ color: "var(--text-muted)" }}>Loading…</p>
       </div>
     </div>
   );

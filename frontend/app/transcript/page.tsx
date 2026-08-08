@@ -22,7 +22,7 @@ import React, { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AlertCircle, FileText } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Button from "@/components/ui/Button";
 import TranscriptViewer from "@/components/transcript/TranscriptViewer";
 
 // ---------------------------------------------------------------------------

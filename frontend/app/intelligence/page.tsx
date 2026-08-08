@@ -25,7 +25,7 @@ import React, { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AlertCircle, Brain } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Button from "@/components/ui/Button";
 import IntelligenceDashboard from "@/components/intelligence/IntelligenceDashboard";
 
 // ---------------------------------------------------------------------------

@@ -1,109 +1,193 @@
 "use client";
-
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
-import axios from "axios";
-import { AlertCircle, Brain } from "lucide-react";
+import { useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
+import { getErrorMessage } from "@/lib/api/client";
+import Input from "@/components/ui/Input";
+import Button from "@/components/ui/Button";
+import ErrorAlert from "@/components/ui/ErrorAlert";
+import PasswordToggle from "@/components/ui/PasswordToggle";
+import { Brain } from "lucide-react";
 
 export default function LoginPage() {
-  const router = useRouter();
+  const { login } = useAuth();
+  const searchParams = useSearchParams();
+  const next = searchParams.get("next") ?? "/dashboard";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
 
-  const handleLogin = async (e: React.FormEvent) => {
+  function validateEmail(val: string): string | undefined {
+    if (!val || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val))
+      return "Enter a valid email address";
+    return undefined;
+  }
+
+  function validatePassword(val: string): string | undefined {
+    if (!val) return "Password is required";
+    return undefined;
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const emailErr = validateEmail(email);
+    const passwordErr = validatePassword(password);
+    if (emailErr || passwordErr) {
+      setFieldErrors({ email: emailErr, password: passwordErr });
+      return;
+    }
     setError("");
     setLoading(true);
-
     try {
-      const response = await axios.post(
-        "http://localhost:8000/login",
-        {
-          email,
-          password,
-        }
-      );
-
-      if (response.data.access_token) {
-        localStorage.setItem("access_token", response.data.access_token);
-        router.push("/intelligence?meetingId=65");
-      }
+      await login({ email, password }, rememberMe);
     } catch (err) {
-      const error = err as { response?: { data?: { detail?: string } } };
-      setError(
-        error.response?.data?.detail ?? "Login failed. Please check your credentials."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md">
-        <div className="flex flex-col items-center gap-6 mb-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600">
-            <Brain className="h-6 w-6 text-white" />
+    <div className="flex min-h-screen items-center justify-center px-4 py-12" style={{ background: "var(--bg-base)" }}>
+      <div className="w-full max-w-sm">
+        <div className="flex flex-col items-center gap-3 mb-8">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: "var(--primary)" }}>
+            <Brain className="h-5 w-5 text-white" aria-hidden="true" />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Plenary AI
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Meeting Intelligence Dashboard
-            </p>
+          <div className="text-center">
+            <h1 className="text-xl font-semibold" style={{ color: "var(--text-primary)" }}>Welcome back</h1>
+            <p className="text-sm mt-0.5" style={{ color: "var(--text-secondary)" }}>Sign in to Plenary AI</p>
           </div>
         </div>
+        <div className="rounded-xl p-6" style={{ background: "var(--bg-card)", border: "1px solid var(--border-subtle)", boxShadow: "var(--shadow-md)" }}>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {error && <ErrorAlert message={error} onDismiss={() => setError("")} />}
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          {error && (
-            <div className="flex gap-3 rounded-lg bg-red-50 p-4">
-              <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-800">{error}</p>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Email
-            </label>
-            <input
+            {/* Email field */}
+            <Input
+              label="Email address"
               type="email"
+              id="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="saket@example.com"
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, email: undefined }));
+              }}
+              onBlur={() => setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+              placeholder="you@example.com"
+              autoComplete="email"
+              autoFocus
               required
+              disabled={loading}
+              error={fieldErrors.email}
             />
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Password
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              required
-            />
-          </div>
+            {/* Password field — inlined to allow correct PasswordToggle positioning inside the input box */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="password"
+                className="text-sm font-medium"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  }}
+                  onBlur={(e) => {
+                    // restore border style on blur
+                    e.currentTarget.style.borderColor = fieldErrors.password
+                      ? "var(--status-error)"
+                      : "var(--border-strong)";
+                    e.currentTarget.style.boxShadow = "var(--shadow-sm)";
+                    setFieldErrors((prev) => ({ ...prev, password: validatePassword(password) }));
+                  }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = "var(--primary)";
+                    e.currentTarget.style.boxShadow = "0 0 0 2px rgba(59,94,125,0.15)";
+                  }}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  required
+                  disabled={loading}
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
+                  className="w-full rounded-md px-3 py-2 text-sm pr-10 transition-all duration-[var(--duration-fast)] placeholder:text-[var(--text-muted)] disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{
+                    background: "white",
+                    color: "var(--text-primary)",
+                    border: fieldErrors.password
+                      ? "1px solid var(--status-error)"
+                      : "1px solid var(--border-strong)",
+                    outline: "none",
+                    boxShadow: "var(--shadow-sm)",
+                  }}
+                />
+                <PasswordToggle
+                  visible={showPassword}
+                  onToggle={() => setShowPassword((v) => !v)}
+                  disabled={loading}
+                />
+              </div>
+              {fieldErrors.password && (
+                <p
+                  id="password-error"
+                  className="text-xs"
+                  style={{ color: "var(--status-error)" }}
+                  role="alert"
+                >
+                  {fieldErrors.password}
+                </p>
+              )}
+            </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-indigo-600 text-white font-medium py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {loading ? "Logging in..." : "Log In"}
-          </button>
-        </form>
+            {/* Remember me + Forgot password */}
+            <div className="flex items-center justify-between">
+              <label
+                className="flex items-center gap-2 text-sm cursor-pointer select-none"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  disabled={loading}
+                  className="h-4 w-4 rounded"
+                  style={{ accentColor: "var(--primary)" }}
+                />
+                Remember me
+              </label>
+              <Link
+                href="/forgot-password"
+                className="text-sm font-medium"
+                style={{ color: "var(--primary)" }}
+              >
+                Forgot password?
+              </Link>
+            </div>
 
-        <p className="text-xs text-slate-500 text-center mt-6">
-          Demo account: saket@example.com (use any password)
+            <Button type="submit" variant="primary" size="md" loading={loading} className="w-full mt-2">
+              Sign in
+            </Button>
+          </form>
+        </div>
+        <p className="text-sm text-center mt-4" style={{ color: "var(--text-secondary)" }}>
+          No account?{" "}
+          <Link href="/register" className="font-medium" style={{ color: "var(--primary)" }}>
+            Create one
+          </Link>
         </p>
       </div>
     </div>
