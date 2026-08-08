@@ -37,6 +37,7 @@ from backend.routes import analytics as analytics_routes
 from backend.routes import config as config_routes
 from backend.routes import monitoring as monitoring_routes
 from backend.routes import intelligence as intelligence_routes
+from backend.routes import chat as chat_routes
 from backend.core.exceptions import add_exception_handlers
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,18 @@ app = FastAPI(
 # For PostgreSQL this is handled by Alembic migrations.
 if _is_sqlite:
     Base.metadata.create_all(bind=sync_engine)
+# Create DB tables on startup
+# Register a startup event handler to initialize tables asynchronously
+@app.on_event("startup")
+async def create_tables():
+    """Create all tables if they don't exist."""
+    if _is_sqlite:
+        # SQLite uses sync engine
+        Base.metadata.create_all(bind=engine)
+    else:
+        # PostgreSQL async engine — use run_sync
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
 # Register global exception handlers.
 add_exception_handlers(app)
@@ -78,6 +91,7 @@ app.include_router(analytics_routes.router)
 app.include_router(config_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(intelligence_routes.router)
+app.include_router(chat_routes.router)
 
 # ── /api/v1 prefixed routes ──────────────────────────────────────────────────
 app.include_router(search_routes.router, prefix="/api/v1")
@@ -86,6 +100,7 @@ app.include_router(meeting_routes.router, prefix="/api/v1")
 app.include_router(processing_routes.router, prefix="/api/v1")
 app.include_router(websocket_routes.router, prefix="/api/v1")
 app.include_router(sse_routes.router, prefix="/api/v1")
+app.include_router(chat_routes.router, prefix="/api/v1")
 app.include_router(admin_routes.router, prefix="/api/v1")
 app.include_router(analytics_routes.router, prefix="/api/v1")
 app.include_router(config_routes.router, prefix="/api/v1")

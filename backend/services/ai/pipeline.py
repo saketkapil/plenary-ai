@@ -450,6 +450,17 @@ class MeetingProcessingPipeline:
 
                 ai = RealAI()
 
+                # ── Wipe stale data before re-inserting (idempotent reprocess) ──
+                db.query(Summary).filter(Summary.meeting_id == meeting_id).delete()
+                db.query(ActionItem).filter(ActionItem.meeting_id == meeting_id).delete()
+                db.query(KeyDecision).filter(KeyDecision.meeting_id == meeting_id).delete()
+                db.query(MeetingQuestion).filter(MeetingQuestion.meeting_id == meeting_id).delete()
+                db.flush()
+                logger.info(
+                    "[summarise] Cleared stale summary/insights rows for meeting %d",
+                    meeting_id,
+                )
+
                 # ── Summary ────────────────────────────────────────────
                 try:
                     summary_result = ai.generate_summary(clean_transcript)
@@ -617,6 +628,18 @@ class MeetingProcessingPipeline:
         # Persist speaker paragraphs to the normalized transcripts table
         # so GET /meetings/{id}/transcript returns individual segments.
         try:
+            # Delete existing transcript rows first — single bulk DELETE
+            # prevents duplicates on reprocessing or retries
+            deleted = db.query(Transcript).filter(
+                Transcript.meeting_id == meeting.id
+            ).delete(synchronize_session=False)
+            if deleted:
+                logger.info(
+                    "[persist] Deleted %d stale transcript rows for meeting %d",
+                    deleted, meeting.id,
+                )
+            db.flush()
+
             for para in speaker_paragraphs:
                 db.add(Transcript(
                     meeting_id=meeting.id,
