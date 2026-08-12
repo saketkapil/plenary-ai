@@ -22,6 +22,7 @@ router = APIRouter(tags=["Authentication"])
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/auth/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register(user_in: UserCreate, db: AsyncSession = Depends(get_db)):
     # Duplicate email check
     result = await db_execute(db, select(User).filter(User.email == user_in.email))
@@ -41,6 +42,7 @@ async def register(user_in: UserCreate, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/login")
+@router.post("/auth/login")
 async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
     result = await db_execute(db, select(User).filter(User.email == credentials.email))
     user = result.scalars().first()
@@ -55,5 +57,7 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/me", response_model=UserResponse)
+@router.get("/auth/me", response_model=UserResponse)
 async def read_current_user(current_user: User = Depends(get_current_user)):
     return current_user
+
