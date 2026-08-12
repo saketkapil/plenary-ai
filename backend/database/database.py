@@ -237,23 +237,19 @@ async def get_db():
     """
     FastAPI async dependency that provides a database session to path operations.
 
-    For PostgreSQL (production): yields an AsyncSession.
-    For SQLite (tests): tests override this via app.dependency_overrides,
-    so this function is never called in the test environment.
+    Always yields an AsyncSession — for both PostgreSQL (production) and
+    SQLite (local/dev). AsyncSessionLocal is configured with class_=AsyncSession
+    for both backends, so await db.commit() / await db.rollback() work correctly
+    in all environments.
+
+    Tests override this via app.dependency_overrides, so this function is
+    never called in the test environment.
     """
-    if _is_sqlite:
-        # Sync fallback for environments where async driver isn't available.
-        db = SessionLocal()
+    async with AsyncSessionLocal() as db:
         try:
             yield db
         finally:
-            db.close()
-    else:
-        async with AsyncSessionLocal() as db:
-            try:
-                yield db
-            finally:
-                await db.close()
+            await db.close()
 
 
 def get_db_sync():

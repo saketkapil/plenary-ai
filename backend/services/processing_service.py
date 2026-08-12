@@ -502,6 +502,23 @@ class ProcessingService:
             meeting: The meeting to attach transcripts to
             transcription: The transcription result from AI service
         """
+        # Save raw transcripts & transcripts directly to the meeting row as well
+        raw_text = " ".join(segment.text for segment in transcription.segments)
+        meeting.raw_transcript = raw_text
+        meeting.transcript = raw_text
+        
+        from backend.services.ai.utils import safe_json_dumps
+        paragraphs = []
+        for segment in transcription.segments:
+            paragraphs.append({
+                "speaker": segment.speaker,
+                "paragraph": segment.text,
+                "start_seconds": segment.start_time,
+                "end_seconds": segment.end_time
+            })
+        meeting.speaker_transcript = safe_json_dumps(paragraphs)
+        self.db.add(meeting)
+
         for segment in transcription.segments:
             transcript = Transcript(
                 meeting_id=meeting.id,
