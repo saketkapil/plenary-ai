@@ -286,13 +286,13 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             progress=10,
         )
 
-        _provider = os.environ.get("AI_PROVIDER", "mock").lower().strip()
+        _provider = os.environ.get("AI_PROVIDER", getattr(settings, "AI_PROVIDER", "mock")).lower().strip()
         # If DATABASE_URL points to SQLite (test environment), always use
         # ProcessingService regardless of AI_PROVIDER.
         # MeetingProcessingPipeline requires a real downloadable file which
         # tests don't provide — ProcessingService uses MockAI and skips download.
         _db_url = os.environ.get("DATABASE_URL", "")
-        if _db_url.startswith("sqlite"):
+        if (_db_url.startswith("sqlite") and "memory" in _db_url) or _provider == "mock":
             _provider = "mock"
 
         if _provider == "real":
@@ -302,7 +302,10 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             final_progress = 100 if result else 0
         else:
             # mock path — used in tests (task_always_eager=True)
-            with ProcessingService() as service:
+            # Pass MockAI() explicitly so ProcessingService never reads the
+            # frozen settings.AI_PROVIDER (which may be "real" from .env).
+            from backend.services.ai.mock import MockAI
+            with ProcessingService(ai_client=MockAI()) as service:
                 meeting = service.process(meeting_id)
             final_status = meeting.status if meeting else MeetingStatus.SUMMARY_READY.value
             final_progress = meeting.progress if meeting else 100

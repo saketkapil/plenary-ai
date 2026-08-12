@@ -410,6 +410,12 @@ async def get_action_items(
     status_code=status.HTTP_200_OK,
     summary="Get key decisions",
 )
+@router.get(
+    "/{meeting_id}/decisions",
+    response_model=KeyDecisionsListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get key decisions",
+)
 async def get_key_decisions(
     meeting_id: int,
     db: AsyncSession = Depends(get_db),

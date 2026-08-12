@@ -158,29 +158,66 @@ class ChatService:
             )
 
         # 1. Retrieve relevant chunks
-        similar_chunks = self._retriever.retrieve_by_meeting(
-            db=db,
-            question=question,
-            meeting_id=meeting_id,
-            top_k=self.top_k,
-            threshold=self.threshold,
-        )
+        try:
+            similar_chunks = self._retriever.retrieve_by_meeting(
+                db=db,
+                question=question,
+                meeting_id=meeting_id,
+                top_k=self.top_k,
+                threshold=self.threshold,
+            )
+        except Exception as exc:
+            logger.warning("[chat] Retrieval failed: %s. Falling back to plain transcript.", exc)
+            similar_chunks = []
 
-        if not similar_chunks:
+        context_text = ""
+        sources = []
+        used_rag = True
+
+        if similar_chunks:
+            # 2. Build context string using retriever chunks
+            built = self._ctx_builder.build_with_metadata(similar_chunks)
+            context_text = built.context_text
+            sources = [
+                SourceChunk(
+                    chunk_id=c.chunk_id,
+                    speaker=c.speaker,
+                    start_time=c.start_time,
+                    end_time=c.end_time,
+                    text=c.text,
+                    score=round(c.score, 4),
+                )
+                for c in built.included_chunks
+            ]
+        else:
+            # Fallback: Retrieve entire transcript as context
+            from backend.models.meeting import Meeting
+            meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
+            if meeting and meeting.transcript:
+                context_text = f"Full Transcript:\n{meeting.transcript}"
+                # Limit size to fit safely within token context
+                if len(context_text) > 12000:
+                    context_text = context_text[:12000] + "\n...[truncated]..."
+                used_rag = False
+                
+                # Fetch first few transcript turns to populate citation helpers
+                from backend.models.transcript import Transcript
+                transcripts_list = db.query(Transcript).filter(Transcript.meeting_id == meeting_id).all()
+                for idx, t in enumerate(transcripts_list[:5]):
+                    sources.append(SourceChunk(
+                        chunk_id=t.id,
+                        speaker=t.speaker,
+                        start_time=t.start_time,
+                        end_time=t.end_time,
+                        text=t.text[:120] + ("..." if len(t.text) > 120 else ""),
+                        score=1.0
+                    ))
+
+        if not context_text.strip():
             logger.info(
-                "ChatService: no relevant chunks found for meeting_id=%d q='%s...'",
+                "ChatService: no context found for meeting_id=%d q='%s...'",
                 meeting_id, question[:60],
             )
-            return ChatResult(
-                answer=_NO_CONTEXT_ANSWER,
-                sources=[],
-                used_rag=False,
-            )
-
-        # 2. Build context string
-        built = self._ctx_builder.build_with_metadata(similar_chunks)
-
-        if not built.context_text.strip():
             return ChatResult(
                 answer=_NO_CONTEXT_ANSWER,
                 sources=[],
@@ -190,31 +227,18 @@ class ChatService:
         # 3. Call Groq
         answer_text = self._call_groq(
             question=question,
-            context=built.context_text,
+            context=context_text,
         )
 
-        # 4. Build sources list from included chunks
-        sources = [
-            SourceChunk(
-                chunk_id=c.chunk_id,
-                speaker=c.speaker,
-                start_time=c.start_time,
-                end_time=c.end_time,
-                text=c.text,
-                score=round(c.score, 4),
-            )
-            for c in built.included_chunks
-        ]
-
         logger.info(
-            "ChatService: meeting_id=%d q='%s...' → %d sources, answer_len=%d",
-            meeting_id, question[:60], len(sources), len(answer_text),
+            "ChatService: meeting_id=%d q='%s...' → %d sources, answer_len=%d (used_rag=%s)",
+            meeting_id, question[:60], len(sources), len(answer_text), used_rag,
         )
 
         return ChatResult(
             answer=answer_text,
             sources=sources,
-            used_rag=True,
+            used_rag=used_rag,
         )
 
     # ------------------------------------------------------------------

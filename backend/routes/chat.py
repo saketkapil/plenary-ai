@@ -113,7 +113,8 @@ def _validate_and_chat(meeting_id: int, question: str, user_id: int):
                 ),
             )
 
-        # 3. Embeddings exist?
+        # 3. Embeddings or Transcript exist?
+        has_transcript = bool(meeting.transcript and meeting.transcript.strip())
         embedded_count = (
             db.query(MeetingChunk)
             .filter(
@@ -122,14 +123,12 @@ def _validate_and_chat(meeting_id: int, question: str, user_id: int):
             )
             .count()
         )
-        if embedded_count == 0:
+        if not has_transcript and embedded_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    "This meeting has no embeddings yet. "
-                    "Embeddings are generated automatically during processing. "
-                    "If processing completed but embeddings are missing, "
-                    "trigger reprocessing via POST /meetings/{id}/reprocess."
+                    "This meeting has no transcript or embeddings yet. "
+                    "Please wait until processing is complete."
                 ),
             )
 

@@ -1,157 +1,282 @@
 # ============================================================================
-# Production Requirements.txt for Plenary AI Meeting Intelligence System
+# PLENARY AI — BACKEND REQUIREMENTS
 # ============================================================================
-# This file contains all dependencies for Phases 1-7
-# Install with: pip install -r requirements.txt
+# Python: 3.11
+#
+# IMPORTANT:
+# Install only the packages for the phases currently being implemented.
+#
+# Current target:
+#   Phase 0  -> Project / API foundation
+#   Phase 1  -> Database + Authentication + Storage
+#   Phase 2  -> Meeting Processing + Background Workers
+#
+# Later phases are commented out and should be enabled only when required.
 # ============================================================================
 
+
 # ============================================================================
-# Phase 1: Core Framework
+# PHASE 0 — BACKEND FOUNDATION
 # ============================================================================
-fastapi==0.104.1
-uvicorn[standard]==0.24.0
-pydantic==2.5.0
-pydantic-core==2.14.0
-SQLAlchemy==2.0.23
-alembic==1.12.1
-psycopg2-binary==2.9.9
+# Required to start FastAPI and run the backend API.
+# ============================================================================
+
+# Web framework
+fastapi==0.141.1
+uvicorn==0.24.0
+
+# WebSocket support
+websockets>=11.0
+
+# Faster event loop / HTTP parser
+# These replace uvicorn[standard].
+uvloop>=0.18.0
+httptools>=0.5.0
+
+# Request/form handling
+python-multipart>=0.0.6
+
+# Rate limiting
+slowapi==0.1.9
+
+# Data validation
+pydantic==2.13.4
+
+# Environment/configuration
 python-dotenv==1.0.0
-python-multipart==0.0.6
+
+# General utilities
+pyyaml>=6.0.1
+python-dateutil>=2.8.2
+pytz>=2023.3
+tqdm>=4.66.1
+click>=8.1.7
+rich>=13.9.4
+tenacity==8.4.2
+orjson==3.11.9
+jinja2>=3.1.2
+
 
 # ============================================================================
-# Phase 2: Audio & Processing (ASR, Diarization, OCR)
+# PHASE 1 — DATABASE + AUTHENTICATION
 # ============================================================================
-# Speech-to-text
-faster-whisper==1.0.3
-openai-whisper==20231117
-
-# Speaker diarization
-pyannote-audio==4.0.7
-pyannote-core==6.0.1
-pyannote-database==6.1.1
-pyannote-metrics==4.1
-pyannote-pipeline==4.0.0
-
-# OCR
-easyocr==1.7.0
-PaddleOCR==2.7.0.3
-
-# Audio processing
-librosa==0.10.0
-pydub==0.25.1
-soundfile==0.12.1
-scipy==1.11.4
-numpy==1.24.3
-
-# Video/Image processing
-opencv-python-headless==4.8.1.78
-Pillow==10.1.0
-imageio==2.33.1
-imageio-ffmpeg==0.4.9
-ffmpeg-python==0.2.1
-moviepy==1.0.3
-
+# Enable/use these for:
+# - PostgreSQL
+# - SQLAlchemy
+# - Alembic migrations
+# - JWT authentication
+# - password hashing
+# - email validation
 # ============================================================================
-# Phase 2: Embeddings & Vector Search
-# ============================================================================
-sentence-transformers==2.2.2
-scikit-learn==1.3.2
-chromadb==0.4.15
-pgvector==0.5.1
 
-# ============================================================================
-# Phase 3: LLM Integration & RAG
-# ============================================================================
-langchain==0.0.354
-langchain-core==0.1.5
-groq==0.4.1
-openai==1.3.7
-llama-index==0.9.26
-llama-index-core==0.9.26
+# Database ORM
+SQLAlchemy==2.0.23
+
+# Database migrations
+alembic==1.12.1
+
+# PostgreSQL drivers
+psycopg2-binary==2.9.9
+asyncpg==0.29.0
+
+# Required by SQLAlchemy async/sync interoperability
+greenlet>=3.0.0
+
+# SQLite async driver
+aiosqlite>=0.19.0
+
+# pgvector
+pgvector==0.5.0
+
+# Authentication
+PyJWT==2.13.0
+python-jose==3.3.0
+
+# Password hashing
+bcrypt==4.1.1
+
+# Email validation
+email-validator>=2.1.0
+
 
 # ============================================================================
-# Phase 4: Multi-Agent LangGraph
+# PHASE 1.5 — SUPABASE STORAGE / AUTH
 # ============================================================================
-langgraph==0.1.0
-langgraph-checkpoint==0.0.0
-langchain-groq==0.0.1
-langsmith==0.0.83
+# Required if the backend uses Supabase for:
+# - file storage
+# - Supabase Auth
+# - Supabase services
+# ============================================================================
+
+supabase==2.31.0
+
+# HTTP client used by Supabase
+httpx==0.28.1
+
+# Async HTTP
+aiohttp>=3.9.1
+anyio>=3.7.1
+
+# Standard HTTP client
+requests==2.34.2
+
 
 # ============================================================================
-# Phase 5: Storage & Monitoring
+# PHASE 2 — MEETING PROCESSING / BACKGROUND WORKERS
 # ============================================================================
-supabase==2.3.4
+# Required for:
+# - Celery
+# - Redis
+# - background processing
+# - meeting processing lifecycle
+# ============================================================================
+
 celery==5.3.4
 redis==5.0.1
-asyncpg==0.29.0
-aioredis==2.0.1
+
 
 # ============================================================================
-# Phase 6: AI Optimization
+# PHASE 2.1 — AUDIO PROCESSING
 # ============================================================================
-# (Core dependencies already included above)
+# Enable these when the backend starts processing uploaded audio/video
+# files or extracting audio for transcription.
+# ============================================================================
+
+faster-whisper==1.0.3
+pydub==0.25.1
+soundfile==0.12.1
+librosa==0.11.0
+
 
 # ============================================================================
-# Phase 7: Evaluation & Benchmarking
+# PHASE 3 — LLM / AI API INTEGRATION
 # ============================================================================
-pytest==7.4.3
-pytest-asyncio==0.21.1
-pytest-cov==4.1.0
-deepeval==0.21.3
-ragas==0.0.87
+# Enable these when the backend/AI pipeline starts using:
+# - OpenAI
+# - Groq
+# - LangChain
+# - LangGraph
+#
+# DO NOT install these just to start the basic backend.
+# ============================================================================
+
+langchain==0.3.25
+langchain-core==0.3.86
+langchain-groq==0.3.8
+langsmith==0.3.45
+langgraph==0.3.34
+langgraph-checkpoint==2.0.25
+langgraph-prebuilt==0.1.8
+langgraph-sdk==0.1.74
+groq==0.37.1
+openai==1.109.1
+
 
 # ============================================================================
-# Utilities & Dependencies
+# PHASE 4 — ML / NLP
 # ============================================================================
-requests==2.31.0
-httpx==0.25.2
-aiohttp==3.9.1
-tenacity==8.2.3
-tqdm==4.66.1
-click==8.1.7
-typer==0.9.0
-rich==13.7.0
-pyyaml==6.0.1
-python-dateutil==2.8.2
-pytz==2023.3
-certifi==2023.7.22
+# Heavy dependencies.
+#
+# DO NOT enable these until the AI/ML implementation actually requires them.
+#
+# These were previously kept in requirements-ml.txt.
+# ============================================================================
+
+# torch>=2.8.0
+# torchvision>=0.23.0
+# torchaudio>=2.8.0
+
+# transformers>=4.35.2
+# tokenizers>=0.15.0
+# sentencepiece>=0.1.99
+# sentence-transformers>=3.0.0
+
+# scikit-learn>=1.3.2
+# numpy>=2.0
+# scipy>=1.13.0
+# pandas>=2.2.3
+
 
 # ============================================================================
-# Data Processing
+# PHASE 4.1 — SPEAKER DIARIZATION
 # ============================================================================
-pandas==2.1.3
-marshmallow==3.20.1
-orjson==3.9.10
-msgpack==1.0.7
-jinja2==3.1.2
+# Enable only when implementing speaker identification/diarization.
+# ============================================================================
+
+# pyannote-audio>=3.3.0
+# pyannote-core>=5.0.0
+
 
 # ============================================================================
-# Machine Learning & NLP
+# PHASE 4.2 — OCR / DOCUMENT INTELLIGENCE
 # ============================================================================
-torch==2.1.1
-torchvision==0.16.1
-torchaudio==2.1.1
-transformers==4.35.2
-tokenizers==0.15.0
-sentencepiece==0.1.99
+# Enable when implementing OCR / medical-report/document extraction.
+# ============================================================================
+
+# easyocr>=1.7.0
+
 
 # ============================================================================
-# Authentication & Security
+# PHASE 4.3 — VECTOR SEARCH / RAG
 # ============================================================================
-PyJWT==2.8.1
-bcrypt==4.1.1
-python-jose==3.3.0
-email-validator==2.1.0
+# Enable when implementing embeddings, vector search or RAG.
+# ============================================================================
+
+# chromadb>=0.5.0
+# llama-index>=0.10.0
+# llama-index-core>=0.10.0
+
 
 # ============================================================================
-# Async & Concurrency
+# PHASE 4.4 — VIDEO / IMAGE PROCESSING
 # ============================================================================
-anyio==4.1.0
-greenlet==3.0.1
-gevent==23.9.1
+# Enable only if meeting processing requires video/image analysis.
+# ============================================================================
+
+# opencv-python-headless>=4.10.0
+# Pillow>=10.4.0
+# imageio>=2.33.1
+# imageio-ffmpeg>=0.4.9
+# ffmpeg-python==0.2.0
+# moviepy>=1.0.3
+
 
 # ============================================================================
-# Rate Limiting & Monitoring
+# PHASE 5 — TESTING
 # ============================================================================
-slowapi==0.1.9
-prometheus-client==0.18.0
+# Install these when actively running the backend test suite.
+# ============================================================================
+
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
+pytest-cov>=4.1.0
+
+
+# ============================================================================
+# PHASE 6 — EVALUATION / BENCHMARKING
+# ============================================================================
+# Heavy optional packages.
+#
+# DO NOT install until evaluation work actually starts.
+# ============================================================================
+
+# deepeval>=1.0.0
+# ragas>=0.2.0
+
+
+# ============================================================================
+# NOTES
+# ============================================================================
+#
+# 1. DO NOT install requirements-ml.txt separately if using this file.
+#
+# 2. DO NOT install ollama, instructor or deepeval unless the actual code
+#    imports them and they are required by the current implementation.
+#
+# 3. If pip check reports conflicts after enabling a future phase, resolve
+#    that phase as a complete dependency set rather than randomly changing
+#    individual packages.
+#
+# 4. Python 3.11 is the recommended Python version for this project.
+#
+# ============================================================================
