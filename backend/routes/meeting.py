@@ -364,6 +364,7 @@ async def get_pipeline_result(
         MeetingStatus.COMPLETED.value,
         MeetingStatus.SUMMARY_READY.value,
         MeetingStatus.EMBEDDING_COMPLETE.value,
+        MeetingStatus.FAILED.value,
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -711,6 +712,7 @@ async def trigger_meeting_intelligence(
         MeetingStatus.COMPLETED.value,
         MeetingStatus.SUMMARY_READY.value,
         MeetingStatus.EMBEDDING_COMPLETE.value,
+        MeetingStatus.FAILED.value,
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -832,6 +834,7 @@ async def ask_meeting_question(
         MeetingStatus.COMPLETED.value,
         MeetingStatus.SUMMARY_READY.value,
         MeetingStatus.EMBEDDING_COMPLETE.value,
+        MeetingStatus.FAILED.value,
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

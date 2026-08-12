@@ -102,6 +102,7 @@ def _validate_and_chat(meeting_id: int, question: str, user_id: int):
             MeetingStatus.COMPLETED.value,
             MeetingStatus.EMBEDDING_COMPLETE.value,
             MeetingStatus.SUMMARY_READY.value,
+            MeetingStatus.FAILED.value,
         }
         if meeting.status not in terminal_statuses:
             raise HTTPException(

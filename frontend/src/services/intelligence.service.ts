@@ -142,23 +142,14 @@ export async function getMeetingIntelligence(
     const response = await intelligenceClient.post(
       `/meetings/${meetingId}/intelligence`,
       {
-        // Send all capabilities so backend runs full analysis
-        capabilities: [
-          "summarizer",
-          "action_item",
-          "decision",
-          "risk",
-          "insights",
-          "recommendations",
-        ],
+        // Request all post-processing features
+        include_timeline: true,
+        include_speaker_insights: true,
+        include_insights: true,
+        include_recommendations: true,
       }
     );
-    // Backend wraps result in {meeting_id, user_id, result: {...}} — unwrap it
-    const data = response.data;
-    if (data && typeof data === "object" && "result" in data) {
-      return data.result as MeetingIntelligenceResult;
-    }
-    return data as MeetingIntelligenceResult;
+    return response.data as MeetingIntelligenceResult;
   } catch (error) {
     throw new Error(normalizeError(error));
   }
