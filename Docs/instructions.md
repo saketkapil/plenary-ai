@@ -212,7 +212,7 @@ All routes appear under both `/` and `/api/v1/` prefixes.
 
 ```bash
 # Register
-curl -s -X POST http://localhost:8000/register \
+curl -s -X POST http://localhost:8000/register 
   -H "Content-Type: application/json" \
   -d '{"full_name":"Test User","email":"test@example.com","password":"password123"}' \
   | python3 -m json.tool
