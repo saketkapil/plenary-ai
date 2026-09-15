@@ -14,7 +14,15 @@ import os
 from typing import Optional
 from dotenv import load_dotenv
 
+# Base .env
 load_dotenv()
+
+# Worker/custom environment override (preserves local .env)
+_env_file = os.getenv("ENV_FILE")
+if _env_file and os.path.exists(_env_file):
+    load_dotenv(_env_file, override=True)
+elif os.path.exists(".env.worker") and os.getenv("PLENARY_WORKER_MODE") == "production":
+    load_dotenv(".env.worker", override=True)
 
 
 class Settings:

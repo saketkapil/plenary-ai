@@ -68,6 +68,16 @@ celery_app.conf.update(
 )
 
 # ---------------------------------------------------------------------------
+# SSL / TLS configuration for cloud Redis (Render Key Value / Upstash / AWS)
+# ---------------------------------------------------------------------------
+if settings.CELERY_BROKER_URL.startswith("rediss://"):
+    import ssl
+    celery_app.conf.update(
+        broker_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
+        redis_backend_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
+    )
+
+# ---------------------------------------------------------------------------
 # Windows: force solo pool to avoid billiard WinError 5 / semaphore errors.
 # The prefork pool spawns child processes using Windows semaphores, which
 # are blocked by many AV / security policies.  Solo pool runs everything

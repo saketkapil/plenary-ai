@@ -75,7 +75,14 @@ def _get_redis_client():
     redis-py is not installed (e.g. during unit tests with task_always_eager).
     """
     import redis  # type: ignore
+    import ssl
 
+    if settings.REDIS_URL.startswith("rediss://"):
+        return redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            ssl_cert_reqs=ssl.CERT_NONE,
+        )
     return redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
@@ -363,3 +370,10 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             error=str(exc)[:500],
         )
         raise
+
+
+@celery_app.task(name="backend.tasks.ping")
+def ping() -> str:
+    """Safe lightweight healthcheck task for verifying Celery worker connectivity."""
+    return "pong"
+
