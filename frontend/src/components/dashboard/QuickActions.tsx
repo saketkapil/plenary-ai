@@ -1,6 +1,13 @@
+"use client";
+
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Upload, FolderOpen } from "lucide-react";
+import { Plus, Upload, Video, Search } from "lucide-react";
+import { BlurFade } from "@/components/ui/blur-fade";
+import { ShimmerButton } from "@/components/ui/shimmer-button";
+import { Button } from "@/components/ui/button";
+
+import { motion } from "motion/react";
 
 interface QuickActionsProps {
   onOpenUpload: () => void;
@@ -11,95 +18,79 @@ export default function QuickActions({ onOpenUpload, onOpenCreate }: QuickAction
   const router = useRouter();
 
   return (
-    <div
-      className="animate-fade-up"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "0.85rem",
-        marginBottom: "2rem",
-        flexWrap: "wrap",
-      }}
-    >
-      {/* Upload Meeting Button */}
-      <button
-        id="quick-action-upload"
-        onClick={onOpenUpload}
-        className="btn-primary"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "0.6rem",
-          padding: "0.75rem 1.4rem",
-          borderRadius: "14px",
-          fontSize: "0.9rem",
-          fontWeight: 700,
-          boxShadow: "0 8px 24px rgba(107, 70, 255, 0.3)",
-          cursor: "pointer",
-        }}
-      >
-        <Upload size={17} /> + Upload Meeting
-      </button>
+    <BlurFade delay={0.06} inView={false}>
+      <div className="flex flex-wrap items-center gap-3 mb-8">
+        {/* Upload Meeting Shimmer Button */}
+        <motion.div
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ duration: 0.15 }}
+          className="w-full sm:w-auto"
+        >
+          <ShimmerButton
+            onClick={onOpenUpload}
+            background="linear-gradient(135deg, var(--color-brand-primary) 0%, var(--color-brand-secondary) 100%)"
+            className="h-10 px-5 shadow-lg shadow-purple-500/20 font-semibold text-sm w-full sm:w-auto"
+          >
+            <div className="flex items-center gap-2 text-white">
+              <Upload className="h-4 w-4" />
+              <span>Upload Meeting</span>
+            </div>
+          </ShimmerButton>
+        </motion.div>
 
-      {/* Create Meeting Button */}
-      <button
-        id="quick-action-create"
-        onClick={onOpenCreate}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "0.5rem",
-          padding: "0.75rem 1.3rem",
-          borderRadius: "14px",
-          background: "rgba(255, 255, 255, 0.05)",
-          border: "1px solid rgba(107, 70, 255, 0.2)",
-          color: "var(--text-primary)",
-          fontSize: "0.9rem",
-          fontWeight: 600,
-          cursor: "pointer",
-          transition: "all 200ms ease",
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "rgba(107, 70, 255, 0.12)";
-          e.currentTarget.style.borderColor = "rgba(107, 70, 255, 0.35)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = "rgba(255, 255, 255, 0.05)";
-          e.currentTarget.style.borderColor = "rgba(107, 70, 255, 0.2)";
-        }}
-      >
-        <Plus size={17} color="#A78BFA" /> Create Meeting
-      </button>
+        {/* Create Meeting Button */}
+        <motion.div
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ duration: 0.15 }}
+        >
+          <Button
+            id="quick-action-create"
+            variant="outline"
+            onClick={onOpenCreate}
+            className="gap-2 border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-purple-500/10 hover:border-purple-500/40 text-[var(--text-primary)] shadow-sm"
+          >
+            <Plus className="h-4 w-4 text-purple-400" />
+            <span>New Meeting Shell</span>
+          </Button>
+        </motion.div>
 
-      {/* View All Meetings Button */}
-      <button
-        id="quick-action-view-all"
-        onClick={() => router.push("/meetings")}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "0.5rem",
-          padding: "0.75rem 1.3rem",
-          borderRadius: "14px",
-          background: "rgba(255, 255, 255, 0.03)",
-          border: "1px solid rgba(255, 255, 255, 0.08)",
-          color: "var(--text-secondary)",
-          fontSize: "0.9rem",
-          fontWeight: 600,
-          cursor: "pointer",
-          transition: "all 200ms ease",
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "rgba(255, 255, 255, 0.07)";
-          e.currentTarget.style.color = "var(--text-primary)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = "rgba(255, 255, 255, 0.03)";
-          e.currentTarget.style.color = "var(--text-secondary)";
-        }}
-      >
-        <FolderOpen size={17} /> View All Meetings
-      </button>
-    </div>
+        {/* View All Meetings */}
+        <motion.div
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ duration: 0.15 }}
+        >
+          <Button
+            id="quick-action-view-all"
+            variant="ghost"
+            onClick={() => router.push("/meetings")}
+            className="gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-purple-500/10"
+          >
+            <Video className="h-4 w-4 text-purple-400" />
+            <span>All Meetings</span>
+          </Button>
+        </motion.div>
+
+        {/* Search Transcripts */}
+        <motion.div
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ duration: 0.15 }}
+          className="ml-auto hidden md:inline-flex"
+        >
+          <Button
+            id="quick-action-search"
+            variant="ghost"
+            onClick={() => router.push("/search")}
+            className="gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-purple-500/10"
+          >
+            <Search className="h-4 w-4 text-purple-400" />
+            <span>Search Transcripts</span>
+          </Button>
+        </motion.div>
+      </div>
+    </BlurFade>
   );
 }

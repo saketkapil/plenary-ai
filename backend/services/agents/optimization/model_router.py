@@ -46,7 +46,32 @@ logger = logging.getLogger(__name__)
 # Model definitions
 # ---------------------------------------------------------------------------
 
+from backend.config import settings
+
+_ACTIVE_MODEL = getattr(settings, "GROQ_MODEL", "openai/gpt-oss-120b")
+
 GROQ_MODELS = {
+    "openai/gpt-oss-120b": {
+        "context_window":  128_000,
+        "supports_json":   True,
+        "speed":           "fast",
+        "quality":         "high",
+        "cost_tier":       "medium",
+    },
+    "groq/compound": {
+        "context_window":  128_000,
+        "supports_json":   True,
+        "speed":           "fast",
+        "quality":         "high",
+        "cost_tier":       "medium",
+    },
+    "qwen/qwen3.8-27b": {
+        "context_window":  128_000,
+        "supports_json":   True,
+        "speed":           "fast",
+        "quality":         "high",
+        "cost_tier":       "medium",
+    },
     "llama-3.3-70b-versatile": {
         "context_window":  128_000,
         "supports_json":   True,
@@ -61,27 +86,20 @@ GROQ_MODELS = {
         "quality":         "medium",
         "cost_tier":       "low",
     },
-    "gemma2-9b-it": {
-        "context_window":  8_192,
-        "supports_json":   False,
-        "speed":           "fast",
-        "quality":         "medium",
-        "cost_tier":       "low",
-    },
 }
 
-# Default model assignments per agent (Phase 4/5 defaults)
+# Default model assignments per agent
 DEFAULT_AGENT_MODELS: Dict[str, str] = {
-    "supervisor":      "llama-3.3-70b-versatile",   # classification needs accuracy
-    "summarizer":      "llama-3.3-70b-versatile",
-    "action_item":     "llama-3.3-70b-versatile",
-    "decision":        "llama-3.3-70b-versatile",
-    "risk":            "llama-3.3-70b-versatile",
-    "qa":              "llama-3.3-70b-versatile",
-    "follow_up":       "llama-3.3-70b-versatile",
-    "insights":        "llama-3.3-70b-versatile",
-    "recommendations": "llama-3.3-70b-versatile",
-    "__default__":     "llama-3.3-70b-versatile",
+    "supervisor":      _ACTIVE_MODEL,
+    "summarizer":      _ACTIVE_MODEL,
+    "action_item":     _ACTIVE_MODEL,
+    "decision":        _ACTIVE_MODEL,
+    "risk":            _ACTIVE_MODEL,
+    "qa":              _ACTIVE_MODEL,
+    "follow_up":       _ACTIVE_MODEL,
+    "insights":        _ACTIVE_MODEL,
+    "recommendations": _ACTIVE_MODEL,
+    "__default__":     _ACTIVE_MODEL,
 }
 
 
@@ -113,9 +131,9 @@ class ModelRoutingConfig:
         When False, routing is disabled and DEFAULT_AGENT_MODELS are used.
     """
     token_threshold:           int          = 2000
-    fast_model:                str          = "llama-3.1-8b-instant"
-    quality_model:             str          = "llama-3.3-70b-versatile"
-    json_model:                str          = "llama-3.3-70b-versatile"
+    fast_model:                str          = _ACTIVE_MODEL
+    quality_model:             str          = _ACTIVE_MODEL
+    json_model:                str          = _ACTIVE_MODEL
     latency_sensitive_tasks:   List[str]    = field(
         default_factory=lambda: ["supervisor"]
     )

@@ -11,7 +11,7 @@ import React, {
 import { api, getErrorMessage } from "@/lib/api";
 import { authService } from "@/services/authService";
 import { User, UserCreate, UserLogin } from "@/types";
-import Toast, { ToastType } from "@/components/ui/Toast";
+import Toast, { ToastType } from "@/components/ui/toast";
 
 import { getCookie, setCookie, deleteCookie } from "@/lib/cookies";
 

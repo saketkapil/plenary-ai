@@ -1,94 +1,65 @@
-# Python
+# Environment & Credentials
+.env
+.env.*
+!.env.example
+
+# Python & Virtual Environments
 venv/
 .venv/
 ai-env/
 __pycache__/
 *.py[cod]
-.pytest_cache/
-
-# Environment
-.env
-
-# VS Code
-.vscode/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Node
-node_modules/
-
-# IDE
-.idea/
-
-# Alembic cache
-alembic/__pycache__/
-
-# Python cache
+*$py.class
 *.egg-info/
-activate_ai_env.bat
-activate_ai_env.ps1
-
-plenary-ai/ENVIRONMENT_STATUS 2.md
-plenary-ai/AI_ENVIRONMENT_SETUP 3.md
-
-plenary-ai/ENVIRONMENT_STATUS 2.md
-plenary-ai/ENVIRONMENT_STATUS 3.md
-
-# AI Models
-models/
-# AI models
-models/
-
-# Generated meeting data
-meeting_data/
-
-# Local uploads/storage
-local_storage/
-
-# Python cache
-__pycache__/
-*.py[cod]
 .pytest_cache/
-
-# Environment
-.venv/
-.env
-
-# OS / IDE
-.vscode/
-.idea/
-
-.cache
-
-# Coverage
 .coverage
 htmlcov/
 .coverage.*
+
+# Databases & SQLite
+*.db
+*.sqlite
+*.sqlite3
+
+# Node & Next.js
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Operating Systems & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.kiro/
+
+# AI Model Caches & Weights
+.cache/
+models/
+
+# Application Runtime Storage & Uploads
+meeting_data/temp/*
+!meeting_data/temp/.gitkeep
+local_storage/*
+!local_storage/.gitkeep
+evaluation_reports/
 
 # Logs
 *.log
 backend_processing.log
 
-# PowerShell helper scripts
-*.ps1
-
-# One-off debug/check/test scripts
+# Temporary / Scratch Scripts
 check_*.py
 debug_*.py
 verify_*.py
 process_meeting_*.py
 test_meeting*_again.py
 test_reprocess.py
-test_intelligence_api.py
-test_intelligence_endpoint.py
-test_intelligence_meeting*.py
+test_intelligence_*.py
 fix_alembic_head.py
-
-# Temporary local utilities
 seed_database.py
-
-tests/create_test_audio.py
-tests/fixtures/
-tests/test_*.py
+activate_ai_env.*

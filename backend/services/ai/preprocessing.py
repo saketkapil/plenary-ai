@@ -177,6 +177,7 @@ class AudioPreprocessor:
             return PreprocessingResult(
                 original_path=str(input_path),
                 processed_path=str(denoised_wav),
+                normalised_path=str(normalised_wav),
                 segments=segments,
                 duration_seconds=duration,
                 sample_rate=self.sample_rate,

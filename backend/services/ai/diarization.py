@@ -25,7 +25,7 @@ import sys
 import types
 import warnings
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -207,6 +207,21 @@ def _get_pipeline() -> object:
         ) from exc
 
     pipeline.to(device)
+
+    # Configure clustering parameters if specified in settings
+    clustering_params: Dict[str, Any] = {}
+    if settings.DIARIZATION_CLUSTERING_THRESHOLD is not None:
+        clustering_params["threshold"] = settings.DIARIZATION_CLUSTERING_THRESHOLD
+    if settings.DIARIZATION_MIN_CLUSTER_SIZE is not None:
+        clustering_params["min_cluster_size"] = settings.DIARIZATION_MIN_CLUSTER_SIZE
+
+    if clustering_params and hasattr(pipeline, "instantiate"):
+        try:
+            pipeline.instantiate({"clustering": clustering_params})
+            logger.info("Instantiated Pyannote clustering params: %s", clustering_params)
+        except Exception as e:
+            logger.warning("Failed to instantiate custom clustering parameters: %s", e)
+
     _pipeline_cache = pipeline
     logger.info("Pyannote pipeline loaded successfully on %s", device_str)
     return _pipeline_cache
@@ -237,6 +252,7 @@ class SpeakerDiarizationService:
         self,
         audio_path: Path,
         num_speakers: Optional[int] = None,
+        min_speakers: Optional[int] = None,
     ) -> DiarizationResult:
         """
         Run speaker diarization on *audio_path*.
@@ -248,13 +264,15 @@ class SpeakerDiarizationService:
         num_speakers : int | None
             Exact speaker count hint.  None → pyannote auto-detects,
             bounded by settings.DIARIZATION_MAX_SPEAKERS.
+        min_speakers : int | None
+            Minimum speaker count hint.  Defaults to settings.DIARIZATION_MIN_SPEAKERS.
 
         Returns
         -------
         DiarizationResult
         """
         with timed_stage("diarization"):
-            return self._run_diarization(audio_path, num_speakers)
+            return self._run_diarization(audio_path, num_speakers, min_speakers)
 
     def merge_with_transcript(
         self,
@@ -285,11 +303,22 @@ class SpeakerDiarizationService:
                     )
                 )
 
+            # Normalise speaker names consecutively (Speaker 1, Speaker 2, ...) in order of appearance
+            speaker_canonical_map: Dict[str, str] = {}
+            canonical_counter = 1
+            for seg in results:
+                if seg.speaker not in speaker_canonical_map:
+                    speaker_canonical_map[seg.speaker] = f"Speaker {canonical_counter}"
+                    canonical_counter += 1
+                seg.speaker = speaker_canonical_map[seg.speaker]
+
             logger.info(
-                "Merged %d transcript segments with %d diarization segments → %d speaker turns",
+                "Merged %d transcript segments with %d diarization segments → %d speaker turns (%d unique speakers: %s)",
                 len(transcription.segments),
                 len(diarization.segments),
                 len(results),
+                len(speaker_canonical_map),
+                list(speaker_canonical_map.values()),
             )
             return results
 
@@ -301,6 +330,7 @@ class SpeakerDiarizationService:
         self,
         audio_path: Path,
         num_speakers: Optional[int],
+        min_speakers: Optional[int] = None,
     ) -> DiarizationResult:
         """Load the pipeline and run inference using a waveform dict input."""
         pipeline = _get_pipeline()
@@ -310,7 +340,15 @@ class SpeakerDiarizationService:
         if num_speakers is not None:
             inference_kwargs["num_speakers"] = num_speakers
         else:
-            inference_kwargs["max_speakers"] = settings.DIARIZATION_MAX_SPEAKERS
+            effective_min = (
+                min_speakers
+                if min_speakers is not None
+                else settings.DIARIZATION_MIN_SPEAKERS
+            )
+            if effective_min is not None and effective_min > 1:
+                inference_kwargs["min_speakers"] = effective_min
+            if settings.DIARIZATION_MAX_SPEAKERS:
+                inference_kwargs["max_speakers"] = settings.DIARIZATION_MAX_SPEAKERS
 
         logger.info("Running diarization on '%s'", audio_path.name)
 
@@ -390,16 +428,22 @@ class SpeakerDiarizationService:
         t_start: float,
         t_end: float,
         diarization_segments: List[SpeakerSegment],
+        tolerance_seconds: float = 1.5,
     ) -> str:
         """
         Return the speaker whose diarization segment overlaps [t_start, t_end]
-        the most.  Falls back to 'Speaker 1' when no overlap exists.
+        the most. If no direct overlap exists (e.g. slight VAD boundary gap),
+        looks for the temporally closest diarization segment within tolerance_seconds.
+        Falls back to the nearest or first speaker only when no segment is nearby.
         """
         if not diarization_segments:
             return "Speaker 1"
 
-        best_speaker = "Speaker 1"
+        best_speaker = None
         best_overlap = 0.0
+
+        closest_speaker = None
+        closest_distance = float("inf")
 
         for d_seg in diarization_segments:
             overlap_start = max(t_start, d_seg.start)
@@ -410,4 +454,22 @@ class SpeakerDiarizationService:
                 best_overlap = overlap
                 best_speaker = d_seg.speaker
 
-        return best_speaker
+            # If no direct overlap, track proximity
+            if best_overlap == 0.0:
+                if t_end < d_seg.start:
+                    dist = d_seg.start - t_end
+                elif t_start > d_seg.end:
+                    dist = t_start - d_seg.end
+                else:
+                    dist = 0.0
+                if dist < closest_distance:
+                    closest_distance = dist
+                    closest_speaker = d_seg.speaker
+
+        if best_speaker is not None and best_overlap > 0.0:
+            return best_speaker
+
+        if closest_speaker is not None and closest_distance <= tolerance_seconds:
+            return closest_speaker
+
+        return diarization_segments[0].speaker if diarization_segments else "Speaker 1"

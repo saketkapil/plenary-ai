@@ -1,8 +1,15 @@
-import React from "react";
+"use client";
+
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Video, ChevronRight, RotateCcw, ArrowRight } from "lucide-react";
+import { ChevronRight, RotateCcw, LayoutGrid, List, Sparkles } from "lucide-react";
 import { Meeting } from "@/types";
-import MeetingStatusBadge from "./MeetingStatusBadge";
+import { MeetingCard } from "@/components/ui/meeting-card";
+import { MeetingStatusBadge } from "@/components/ui/badge-variants";
+import { BlurFade } from "@/components/ui/blur-fade";
+import { Button } from "@/components/ui/button";
+
+import { motion, AnimatePresence } from "motion/react";
 
 interface RecentMeetingsProps {
   meetings: Meeting[];
@@ -25,259 +32,189 @@ function formatDate(iso: string) {
 
 export default function RecentMeetings({ meetings, onRetry, retryingId }: RecentMeetingsProps) {
   const router = useRouter();
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   const recentList = [...meetings]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 5);
+    .slice(0, 6);
 
   return (
-    <div
-      className="animate-fade-up delay-300"
-      style={{
-        background: "var(--bg-card)",
-        border: "1px solid var(--border-color)",
-        borderRadius: "18px",
-        padding: "1.5rem",
-        marginBottom: "2rem",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: "1.25rem",
-        }}
-      >
-        <div>
-          <h3
-            style={{
-              fontFamily: "'Plus Jakarta Sans', sans-serif",
-              fontWeight: 700,
-              fontSize: "1.05rem",
-              color: "var(--text-primary)",
-              margin: 0,
-            }}
-          >
-            Recent Meetings
-          </h3>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.78rem", margin: "0.2rem 0 0" }}>
-            Overview of your latest meetings and processing status
-          </p>
-        </div>
+    <BlurFade delay={0.15} inView={false}>
+      <div className="space-y-4">
+        {/* Header with Title and View Switcher */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-base sm:text-lg text-[var(--text-primary)] flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-purple-400" />
+              Recent Meetings
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Latest recordings and AI-generated insights across your workspace
+            </p>
+          </div>
 
-        <button
-          onClick={() => router.push("/meetings")}
-          style={{
-            background: "none",
-            border: "none",
-            color: "var(--color-brand-light)",
-            fontSize: "0.85rem",
-            fontWeight: 600,
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: "0.25rem",
-          }}
-        >
-          View All <ChevronRight size={15} />
-        </button>
-      </div>
-
-      {recentList.length === 0 ? (
-        <div
-          style={{
-            padding: "2.5rem",
-            textAlign: "center",
-            color: "var(--text-muted)",
-            fontSize: "0.9rem",
-          }}
-        >
-          No recent meetings available. Click &quot;+ Upload Meeting&quot; to get started.
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          {recentList.map((m) => {
-            const isFailed = m.status?.toLowerCase() === "failed";
-            const isCompleted = [
-              "completed",
-              "summary_ready",
-              "embedding_complete",
-              "ocr_complete",
-            ].includes(m.status?.toLowerCase());
-            const isRetryingThis = retryingId === m.id;
-
-            return (
-              <div
-                key={m.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "0.9rem 1.25rem",
-                  background: "var(--bg-card-inner)",
-                  border: "1px solid var(--border-subtle)",
-                  borderRadius: "14px",
-                  gap: "1rem",
-                  transition: "all 150ms ease",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--bg-card-hover)";
-                  e.currentTarget.style.borderColor = "rgba(107, 70, 255, 0.15)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "var(--bg-card-inner)";
-                  e.currentTarget.style.borderColor = "var(--border-subtle)";
-                }}
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {/* View Mode Switcher with Animated Pill */}
+            <div className="flex items-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] p-0.5 relative">
+              <button
+                onClick={() => setViewMode("grid")}
+                className={`relative rounded-md p-1.5 transition-colors cursor-pointer ${
+                  viewMode === "grid"
+                    ? "text-white"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+                title="Grid view"
               >
-                {/* Meeting info */}
-                <div
-                  style={{ display: "flex", alignItems: "center", gap: "0.875rem", cursor: "pointer", flex: 1, minWidth: 0 }}
-                  onClick={() => router.push(`/meetings/${m.id}`)}
-                >
-                  <div
-                    style={{
-                      width: "40px",
-                      height: "40px",
-                      borderRadius: "12px",
-                      background: isFailed
-                        ? "rgba(248, 113, 113, 0.12)"
-                        : isCompleted
-                        ? "rgba(52, 211, 153, 0.12)"
-                        : "rgba(107, 70, 255, 0.12)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Video
-                      size={18}
-                      color={isFailed ? "#F87171" : isCompleted ? "#34D399" : "#A78BFA"}
-                    />
-                  </div>
+                {viewMode === "grid" && (
+                  <motion.div
+                    layoutId="recent-viewmode-pill"
+                    className="absolute inset-0 rounded-md bg-purple-600 shadow-sm"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                  />
+                )}
+                <LayoutGrid className="h-3.5 w-3.5 relative z-10" />
+              </button>
+              <button
+                onClick={() => setViewMode("list")}
+                className={`relative rounded-md p-1.5 transition-colors cursor-pointer ${
+                  viewMode === "list"
+                    ? "text-white"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+                title="List view"
+              >
+                {viewMode === "list" && (
+                  <motion.div
+                    layoutId="recent-viewmode-pill"
+                    className="absolute inset-0 rounded-md bg-purple-600 shadow-sm"
+                    transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                  />
+                )}
+                <List className="h-3.5 w-3.5 relative z-10" />
+              </button>
+            </div>
 
-                  <div style={{ minWidth: 0 }}>
-                    <p
-                      style={{
-                        fontWeight: 600,
-                        color: "var(--text-primary)",
-                        fontSize: "0.9rem",
-                        margin: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {m.title}
-                    </p>
-                    <p
-                      style={{
-                        color: "var(--text-muted)",
-                        fontSize: "0.75rem",
-                        margin: "0.2rem 0 0",
-                      }}
-                    >
-                      Created {formatDate(m.created_at)}
-                      {m.mime_type ? ` • ${m.mime_type.split("/")[1] || m.mime_type}` : ""}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Status and Action */}
-                <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexShrink: 0 }}>
-                  <MeetingStatusBadge status={m.status} />
-
-                  {isFailed ? (
-                    <button
-                      id={`retry-btn-${m.id}`}
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        await onRetry(m.id);
-                      }}
-                      disabled={isRetryingThis}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.4rem",
-                        padding: "0.4rem 0.85rem",
-                        borderRadius: "8px",
-                        background: "rgba(248, 113, 113, 0.12)",
-                        border: "1px solid rgba(248, 113, 113, 0.3)",
-                        color: "#F87171",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        cursor: isRetryingThis ? "not-allowed" : "pointer",
-                        transition: "all 150ms ease",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isRetryingThis) e.currentTarget.style.background = "rgba(248, 113, 113, 0.25)";
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isRetryingThis) e.currentTarget.style.background = "rgba(248, 113, 113, 0.12)";
-                      }}
-                    >
-                      <RotateCcw size={13} className={isRetryingThis ? "animate-spin" : ""} />
-                      {isRetryingThis ? "Retrying..." : "Retry"}
-                    </button>
-                  ) : isCompleted ? (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        router.push(`/meetings/${m.id}`);
-                      }}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.35rem",
-                        padding: "0.4rem 0.85rem",
-                        borderRadius: "8px",
-                        background: "rgba(107, 70, 255, 0.12)",
-                        border: "1px solid rgba(107, 70, 255, 0.25)",
-                        color: "#A78BFA",
-                        fontSize: "0.78rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        transition: "all 150ms ease",
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = "rgba(107, 70, 255, 0.22)";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = "rgba(107, 70, 255, 0.12)";
-                      }}
-                    >
-                      View Intelligence <ArrowRight size={13} />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        router.push(`/meetings/${m.id}`);
-                      }}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "0.25rem",
-                        padding: "0.4rem 0.75rem",
-                        borderRadius: "8px",
-                        background: "rgba(255, 255, 255, 0.05)",
-                        border: "1px solid rgba(255, 255, 255, 0.1)",
-                        color: "var(--text-secondary)",
-                        fontSize: "0.78rem",
-                        fontWeight: 500,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Open <ChevronRight size={13} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => router.push("/meetings")}
+              className="gap-1 text-xs text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 font-semibold"
+            >
+              <span>View All</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
-      )}
-    </div>
+
+        {/* Content Section with Smooth Crossfade */}
+        {recentList.length === 0 ? (
+          <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-12 text-center text-[var(--text-muted)] text-sm">
+            No recent meetings available yet.
+          </div>
+        ) : (
+          <AnimatePresence mode="wait">
+            {viewMode === "grid" ? (
+              <motion.div
+                key="recent-grid"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+              >
+                {recentList.map((meeting, index) => (
+                  <BlurFade key={meeting.id} delay={0.04 * index} inView={false}>
+                    <MeetingCard
+                      id={meeting.id}
+                      title={meeting.title}
+                      date={meeting.created_at}
+                      status={meeting.status}
+                      progress={meeting.progress}
+                      summaryPreview={meeting.description || undefined}
+                      onClick={() => router.push(`/meetings/${meeting.id}`)}
+                    >
+                      {meeting.status?.toLowerCase() === "failed" && (
+                        <div className="mt-3 pt-2 border-t border-rose-500/20 flex items-center justify-between">
+                          <span className="text-xs text-rose-400">Processing failed</span>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-7 text-xs gap-1"
+                            disabled={retryingId === meeting.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRetry(meeting.id);
+                            }}
+                          >
+                            <RotateCcw className={`h-3 w-3 ${retryingId === meeting.id ? "animate-spin" : ""}`} />
+                            {retryingId === meeting.id ? "Retrying..." : "Retry"}
+                          </Button>
+                        </div>
+                      )}
+                    </MeetingCard>
+                  </BlurFade>
+                ))}
+              </motion.div>
+            ) : (
+              /* List / Table View */
+              <motion.div
+                key="recent-list"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-md shadow-sm"
+              >
+                <div className="divide-y divide-[var(--border-subtle)]">
+                  {recentList.map((meeting) => (
+                    <motion.div
+                      key={meeting.id}
+                      whileHover={{ x: 2 }}
+                      transition={{ duration: 0.15 }}
+                      onClick={() => router.push(`/meetings/${meeting.id}`)}
+                      className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-purple-500/5 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-purple-400 transition-colors truncate">
+                            {meeting.title}
+                          </h4>
+                          <MeetingStatusBadge status={meeting.status} size="sm" />
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-1">
+                          {meeting.description || `Created on ${formatDate(meeting.created_at)}`}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-4 self-end sm:self-auto text-xs text-[var(--text-muted)]">
+                        <span>{formatDate(meeting.created_at)}</span>
+
+                        {meeting.status?.toLowerCase() === "failed" ? (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-7 text-xs gap-1"
+                            disabled={retryingId === meeting.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRetry(meeting.id);
+                            }}
+                          >
+                            <RotateCcw className={`h-3 w-3 ${retryingId === meeting.id ? "animate-spin" : ""}`} />
+                            {retryingId === meeting.id ? "Retrying..." : "Retry"}
+                          </Button>
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-purple-400 group-hover:translate-x-0.5 transition-all" />
+                        )}
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+      </div>
+    </BlurFade>
   );
 }

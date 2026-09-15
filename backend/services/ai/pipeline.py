@@ -229,8 +229,13 @@ class MeetingProcessingPipeline:
             else:
                 publish_processing_event(meeting_id, "DIARIZING", 45)
                 self._log(db, meeting_id, "diarization", "Running speaker diarization"); db.commit()
+                diarize_audio_path = (
+                    preprocessing_result.normalised_path
+                    or preprocessing_result.processed_path
+                )
                 diarization_result = self._stage_diarize(
-                    preprocessing_result.processed_path
+                    diarize_audio_path,
+                    min_speakers=settings.DIARIZATION_MIN_SPEAKERS,
                 )
                 self._log(db, meeting_id, "diarization",
                     f"Diarization complete — {diarization_result.num_speakers} speaker(s), {len(diarization_result.segments)} turns"); db.commit()
@@ -386,13 +391,25 @@ class MeetingProcessingPipeline:
                 logger.error("[transcribe_stage] Error: %s", exc, exc_info=True)
                 raise PipelineError(f"Transcription failed: {exc}") from exc
 
-    def _stage_diarize(self, audio_path: str) -> DiarizationResult:
+    def _stage_diarize(
+        self,
+        audio_path: str,
+        num_speakers: Optional[int] = None,
+        min_speakers: Optional[int] = None,
+    ) -> DiarizationResult:
         with timed_stage("diarization"):
             try:
                 logger.info(
-                    "[diarization_stage] Starting diarization on %s", audio_path
+                    "[diarization_stage] Starting diarization on %s (num_speakers=%s, min_speakers=%s)",
+                    audio_path,
+                    num_speakers,
+                    min_speakers,
                 )
-                result = self._diarization.diarize(Path(audio_path))
+                result = self._diarization.diarize(
+                    Path(audio_path),
+                    num_speakers=num_speakers,
+                    min_speakers=min_speakers,
+                )
                 logger.info(
                     "[diarization_stage] Complete: %d speakers, %d segments",
                     result.num_speakers,

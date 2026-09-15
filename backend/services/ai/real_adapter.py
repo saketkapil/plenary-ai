@@ -271,9 +271,9 @@ class RealAI(AIInterface):
             diarization = None
             try:
                 dz_svc = self._get_diarization_svc()
-                from pathlib import Path as _Path
-
-                diarization = dz_svc.diarize(_Path(preprocessing.processed_path))
+                from backend.config import settings as _cfg
+                dz_audio = _Path(preprocessing.normalised_path or preprocessing.processed_path)
+                diarization = dz_svc.diarize(dz_audio, min_speakers=_cfg.DIARIZATION_MIN_SPEAKERS)
             except Exception as exc:
                 logger.warning(
                     "[RealAI.transcribe_audio] Diarization failed (%s) — "

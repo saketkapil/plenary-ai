@@ -31,6 +31,10 @@ class PreprocessingResult(BaseModel):
     """Output of AudioPreprocessor.process()."""
     original_path: str = Field(..., description="Path to the source file downloaded from storage")
     processed_path: str = Field(..., description="Path to the normalised mono 16 kHz WAV")
+    normalised_path: Optional[str] = Field(
+        None,
+        description="Path to loudness-normalised WAV before noise reduction (optimal for speaker diarization)",
+    )
     segments: List[AudioSegment] = Field(
         default_factory=list,
         description="Non-empty only when the audio was split into chunks",

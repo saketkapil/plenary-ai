@@ -11,6 +11,7 @@ object from here. This is the single source of truth for app config.
 """
 
 import os
+from typing import Optional
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -91,7 +92,22 @@ class Settings:
     DIARIZATION_MODEL: str = os.getenv(
         "DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1"
     )
+    DIARIZATION_MIN_SPEAKERS: Optional[int] = (
+        int(os.getenv("DIARIZATION_MIN_SPEAKERS"))
+        if os.getenv("DIARIZATION_MIN_SPEAKERS")
+        else None
+    )
     DIARIZATION_MAX_SPEAKERS: int = int(os.getenv("DIARIZATION_MAX_SPEAKERS", "10"))
+    DIARIZATION_CLUSTERING_THRESHOLD: Optional[float] = (
+        float(os.getenv("DIARIZATION_CLUSTERING_THRESHOLD"))
+        if os.getenv("DIARIZATION_CLUSTERING_THRESHOLD")
+        else None
+    )
+    DIARIZATION_MIN_CLUSTER_SIZE: Optional[int] = (
+        int(os.getenv("DIARIZATION_MIN_CLUSTER_SIZE"))
+        if os.getenv("DIARIZATION_MIN_CLUSTER_SIZE")
+        else None
+    )
     HF_TOKEN: str = os.getenv("HF_TOKEN", "")  # Hugging Face token for pyannote
 
     # OCR
@@ -103,7 +119,7 @@ class Settings:
     TESSERACT_PATH: str = os.getenv("TESSERACT_PATH", "")
 
     # Groq LLM (legacy fields used by older AI services)
-    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
     GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "4096"))
 
@@ -197,12 +213,12 @@ class Settings:
 
     # Default LLM model for all agents
     AGENT_LLM_MODEL: str = os.getenv(
-        "AGENT_LLM_MODEL", "llama-3.3-70b-versatile"
+        "AGENT_LLM_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     )
 
     # Fast model for Supervisor classification
     AGENT_SUPERVISOR_MODEL: str = os.getenv(
-        "AGENT_SUPERVISOR_MODEL", "llama-3.3-70b-versatile"
+        "AGENT_SUPERVISOR_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     )
 
     # Max retries per agent on JSON parse failure
@@ -218,7 +234,7 @@ class Settings:
     # Groq LLM (used in Phase 3 + 4)
     # ==========================
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
-    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "1024"))
     GROQ_TEMPERATURE: float = float(os.getenv("GROQ_TEMPERATURE", "0.2"))
 
@@ -297,10 +313,10 @@ class Settings:
         "MODEL_ROUTING_ENABLED", "false"
     ).lower() == "true"
     MODEL_ROUTING_FAST_MODEL:    str = os.getenv(
-        "MODEL_ROUTING_FAST_MODEL", "llama-3.1-8b-instant"
+        "MODEL_ROUTING_FAST_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     )
     MODEL_ROUTING_QUALITY_MODEL: str = os.getenv(
-        "MODEL_ROUTING_QUALITY_MODEL", "llama-3.3-70b-versatile"
+        "MODEL_ROUTING_QUALITY_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     )
     MODEL_ROUTING_TOKEN_THRESHOLD: int = int(
         os.getenv("MODEL_ROUTING_TOKEN_THRESHOLD", "2000")

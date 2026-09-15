@@ -1,7 +1,11 @@
+"use client";
+
 import React from "react";
 import { useRouter } from "next/navigation";
 import { Video, Activity, CheckCircle2, AlertCircle } from "lucide-react";
 import { Meeting } from "@/types";
+import { StatCard } from "@/components/ui/stat-card";
+import { BlurFade } from "@/components/ui/blur-fade";
 
 interface DashboardStatsProps {
   meetings: Meeting[];
@@ -24,116 +28,68 @@ export default function DashboardStats({ meetings, isLoading }: DashboardStatsPr
 
   const failedCount = meetings.filter((m) => m.status?.toLowerCase() === "failed").length;
 
+  // Calculate completion rate
+  const completionRate = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
   const cards = [
     {
-      label: "Total Meetings",
-      count: totalCount,
-      icon: Video,
-      color: "#6B46FF",
+      title: "Total Meetings",
+      value: totalCount,
+      icon: <Video className="h-5 w-5 text-purple-400" />,
+      description: "All uploaded & recorded sessions",
       filterPath: "/meetings",
+      variant: "glow" as const,
     },
     {
-      label: "Processing",
-      count: processingCount,
-      icon: Activity,
-      color: "#FBBF24",
+      title: "Processing",
+      value: processingCount,
+      icon: <Activity className="h-5 w-5 text-amber-400" />,
+      description: processingCount === 1 ? "1 meeting active in AI pipeline" : `${processingCount} meetings in pipeline`,
       filterPath: "/meetings?status=processing",
+      variant: "default" as const,
     },
     {
-      label: "Completed",
-      count: completedCount,
-      icon: CheckCircle2,
-      color: "#34D399",
+      title: "Completed",
+      value: completedCount,
+      icon: <CheckCircle2 className="h-5 w-5 text-emerald-400" />,
+      change: completionRate,
+      changeLabel: "completion rate",
+      trend: "up" as const,
+      description: `${completionRate}% analysis success rate`,
       filterPath: "/meetings?status=completed",
+      variant: "default" as const,
     },
     {
-      label: "Needs Attention",
-      count: failedCount,
-      icon: AlertCircle,
-      color: "#F87171",
+      title: "Needs Attention",
+      value: failedCount,
+      icon: <AlertCircle className="h-5 w-5 text-rose-400" />,
+      description: failedCount === 0 ? "All pipeline runs healthy" : `${failedCount} requires retry`,
       filterPath: "/meetings?status=failed",
+      variant: failedCount > 0 ? ("glow" as const) : ("default" as const),
     },
   ];
 
   return (
-    <div
-      className="animate-fade-up delay-100"
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-        gap: "1rem",
-        marginBottom: "2rem",
-      }}
-    >
-      {cards.map((card) => (
-        <div
-          key={card.label}
-          onClick={() => router.push(card.filterPath)}
-          style={{
-            background: "var(--bg-card)",
-            border: "1px solid var(--border-color)",
-            borderRadius: "16px",
-            padding: "1.25rem 1.5rem",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            cursor: "pointer",
-            transition: "all 200ms ease",
-            position: "relative",
-            overflow: "hidden",
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "var(--bg-card-hover)";
-            e.currentTarget.style.borderColor = "rgba(107, 70, 255, 0.25)";
-            e.currentTarget.style.transform = "translateY(-2px)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "var(--bg-card)";
-            e.currentTarget.style.borderColor = "var(--border-color)";
-            e.currentTarget.style.transform = "";
-          }}
-        >
-          <div>
-            <p
-              style={{
-                color: "var(--text-muted)",
-                fontSize: "0.75rem",
-                fontWeight: 600,
-                textTransform: "uppercase",
-                letterSpacing: "0.06em",
-                margin: 0,
-              }}
-            >
-              {card.label}
-            </p>
-            <p
-              style={{
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontWeight: 800,
-                fontSize: "1.8rem",
-                color: "var(--text-primary)",
-                margin: "0.2rem 0 0",
-              }}
-            >
-              {isLoading ? "—" : card.count}
-            </p>
-          </div>
-
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      {cards.map((card, index) => (
+        <BlurFade key={card.title} delay={0.05 * index} inView={false}>
           <div
-            style={{
-              width: "46px",
-              height: "46px",
-              borderRadius: "14px",
-              background: `${card.color}15`,
-              border: `1px solid ${card.color}30`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            onClick={() => router.push(card.filterPath)}
+            className="cursor-pointer transition-transform hover:scale-[1.01]"
           >
-            <card.icon size={22} color={card.color} />
+            <StatCard
+              title={card.title}
+              value={isLoading ? 0 : card.value}
+              animated={!isLoading}
+              icon={card.icon}
+              description={card.description}
+              change={card.change}
+              changeLabel={card.changeLabel}
+              trend={card.trend}
+              variant={card.variant}
+            />
           </div>
-        </div>
+        </BlurFade>
       ))}
     </div>
   );

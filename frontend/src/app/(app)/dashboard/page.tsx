@@ -13,9 +13,12 @@ import ProcessingProgress from "@/components/dashboard/ProcessingProgress";
 import RecentMeetings from "@/components/dashboard/RecentMeetings";
 import EmptyMeetings from "@/components/dashboard/EmptyMeetings";
 import DashboardError from "@/components/dashboard/DashboardError";
-import { Upload, X, Loader2, Plus } from "lucide-react";
+import { SkeletonStatCard, SkeletonMeetingCard } from "@/components/ui/loading-skeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { X, Loader2, Plus } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
 
-// ── Upload / Create Modal ──────────────────────────────────────────────────
 // ── Create Meeting Modal ───────────────────────────────────────────────────────
 function CreateMeetingModal({
   onClose,
@@ -39,7 +42,6 @@ function CreateMeetingModal({
     setIsLoading(true);
 
     try {
-      // Create meeting record metadata-only
       const newMeeting = await meetingService.createMeeting({
         title: title.trim(),
         description: description.trim() || undefined,
@@ -54,107 +56,52 @@ function CreateMeetingModal({
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.75)",
-        backdropFilter: "blur(8px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 200,
-        padding: "1rem",
-      }}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isLoading) onClose();
       }}
     >
-      <div
-        className="animate-fade-up"
-        style={{
-          background: "rgba(20, 14, 40, 0.98)",
-          border: "1px solid rgba(107,70,255,0.25)",
-          borderRadius: "20px",
-          padding: "2rem",
-          width: "100%",
-          maxWidth: "460px",
-          boxShadow: "0 20px 80px rgba(0,0,0,0.6), 0 0 60px rgba(107,70,255,0.15)",
-        }}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 8 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-purple-950/30"
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: "1.5rem",
-          }}
-        >
+        <div className="flex items-center justify-between mb-5">
           <div>
-            <h3
-              style={{
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontWeight: 700,
-                fontSize: "1.15rem",
-                color: "var(--text-primary)",
-                margin: 0,
-              }}
-            >
+            <h3 className="text-lg font-bold text-[var(--text-primary)]">
               Create New Meeting
             </h3>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.8rem", margin: "0.25rem 0 0" }}>
-              Set up a meeting shell to process and analyze later
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Set up a meeting shell to process and analyze
             </p>
           </div>
           <button
             onClick={onClose}
-            style={{
-              background: "rgba(255,255,255,0.06)",
-              border: "none",
-              borderRadius: "8px",
-              width: "32px",
-              height: "32px",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "var(--text-muted)",
-            }}
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors"
           >
-            <X size={16} />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {error && (
-          <div
-            style={{
-              background: "rgba(248,113,113,0.1)",
-              border: "1px solid rgba(248,113,113,0.25)",
-              borderRadius: "10px",
-              padding: "0.65rem 1rem",
-              color: "#FCA5A5",
-              fontSize: "0.82rem",
-              marginBottom: "1rem",
-            }}
-          >
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label
-              style={{
-                color: "var(--text-secondary)",
-                fontSize: "0.8rem",
-                fontWeight: 500,
-                marginBottom: "0.4rem",
-                display: "block",
-              }}
-            >
-              Meeting Title *
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Meeting Title <span className="text-purple-400">*</span>
             </label>
-            <input
+            <Input
               id="upload-modal-title"
               type="text"
               placeholder="e.g. Q3 Strategy Sync"
@@ -162,96 +109,55 @@ function CreateMeetingModal({
               onChange={(e) => setTitle(e.target.value)}
               required
               autoFocus
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(107,70,255,0.2)",
-                borderRadius: "10px",
-                padding: "0.75rem 1rem",
-                color: "var(--text-primary)",
-                fontSize: "0.9rem",
-                outline: "none",
-              }}
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
             />
           </div>
 
           <div>
-            <label
-              style={{
-                color: "var(--text-secondary)",
-                fontSize: "0.8rem",
-                fontWeight: 500,
-                marginBottom: "0.4rem",
-                display: "block",
-              }}
-            >
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
               Description (optional)
             </label>
-            <input
+            <Input
               id="upload-modal-desc"
               type="text"
               placeholder="Key agenda or project details"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(107,70,255,0.2)",
-                borderRadius: "10px",
-                padding: "0.75rem 1rem",
-                color: "var(--text-primary)",
-                fontSize: "0.9rem",
-                outline: "none",
-              }}
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
             />
           </div>
 
-          <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.5rem" }}>
-            <button
+          <div className="flex items-center gap-3 pt-2">
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
               disabled={isLoading}
-              style={{
-                flex: 1,
-                padding: "0.75rem",
-                borderRadius: "10px",
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                color: "var(--text-secondary)",
-                fontWeight: 500,
-                cursor: isLoading ? "not-allowed" : "pointer",
-              }}
+              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-purple-500/10 hover:text-[var(--text-primary)]"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={isLoading}
-              className="btn-primary"
-              style={{
-                flex: 2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "0.5rem",
-              }}
+              className="flex-[2] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold gap-2 shadow-lg shadow-purple-600/20"
             >
               {isLoading ? (
                 <>
-                  <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
-                  Creating…
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Creating...
                 </>
               ) : (
                 <>
-                  <Plus size={16} /> Create Meeting
+                  <Plus className="h-4 w-4" />
+                  Create Meeting
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -290,53 +196,33 @@ export default function DashboardPage() {
   }
 
   return (
-    <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Dashboard Header Greeting */}
       <DashboardHeader />
 
       {/* Quick Action Buttons */}
       <QuickActions
-        onOpenUpload={() => setShowUploadModal(true)}
+        onOpenUpload={() => router.push("/meetings?upload=true")}
         onOpenCreate={() => setShowUploadModal(true)}
       />
 
-      {/* Skeleton Loading State (prevents flash of 0 count) */}
+      {/* Skeleton Loading State */}
       {isLoading ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-          {/* Skeleton stat cards */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: "1rem",
-            }}
-          >
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                style={{
-                  height: "100px",
-                  background: "rgba(255,255,255,0.03)",
-                  borderRadius: "16px",
-                  animation: "pulse 1.5s infinite ease-in-out",
-                }}
-              />
+              <SkeletonStatCard key={i} />
             ))}
           </div>
-          {/* Skeleton table */}
-          <div
-            style={{
-              height: "240px",
-              background: "rgba(255,255,255,0.03)",
-              borderRadius: "18px",
-              animation: "pulse 1.5s infinite ease-in-out",
-            }}
-          />
-          <style>{`@keyframes pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 0.8; } }`}</style>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <SkeletonMeetingCard key={i} />
+            ))}
+          </div>
         </div>
       ) : meetings.length === 0 ? (
         /* Empty State */
-        <EmptyMeetings onUploadClick={() => setShowUploadModal(true)} />
+        <EmptyMeetings onUploadClick={() => router.push("/meetings?upload=true")} />
       ) : (
         /* Active Dashboard Content */
         <>
@@ -356,17 +242,19 @@ export default function DashboardPage() {
       )}
 
       {/* Upload & Create Modal */}
-      {showUploadModal && (
-        <CreateMeetingModal
-          onClose={() => setShowUploadModal(false)}
-          onCreated={(meeting) => {
-            showToast("✓ Meeting created successfully", "success");
-            setShowUploadModal(false);
-            refetch();
-            router.push(`/meetings/${meeting.id}`);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {showUploadModal && (
+          <CreateMeetingModal
+            onClose={() => setShowUploadModal(false)}
+            onCreated={(meeting) => {
+              showToast("✓ Meeting created successfully", "success");
+              setShowUploadModal(false);
+              refetch();
+              router.push(`/meetings/${meeting.id}`);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

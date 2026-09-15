@@ -44,3 +44,11 @@ warnings.filterwarnings(
     "ignore",
     message="triton not found",
 )
+
+# Pyannote TF32 numerical stability notice on NVIDIA Ampere/Ada GPUs
+warnings.filterwarnings(
+    "ignore",
+    message=".*TensorFloat-32 \\(TF32\\) has been disabled.*",
+    category=UserWarning,
+)
+

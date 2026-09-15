@@ -86,8 +86,10 @@ from backend.services.agents.state import ChunkContext
 
 logger = logging.getLogger(__name__)
 
+from backend.config import settings
+
 _STREAMING_TEMP = 0.1
-_STREAMING_MODEL = "llama-3.3-70b-versatile"
+_STREAMING_MODEL = getattr(settings, "GROQ_MODEL", "openai/gpt-oss-120b")
 
 
 # ---------------------------------------------------------------------------

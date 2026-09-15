@@ -1,7 +1,10 @@
+"use client";
+
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
-import { User, Settings, LogOut, ChevronDown } from "lucide-react";
+import { Settings, LogOut, ChevronDown, User as UserIcon } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
 
 export default function UserMenu() {
   const { user, logout } = useAuth();
@@ -10,6 +13,7 @@ export default function UserMenu() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const initial = user?.full_name?.charAt(0)?.toUpperCase() || "U";
+  const firstName = user?.full_name?.split(" ")[0] || "User";
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -22,177 +26,75 @@ export default function UserMenu() {
   }, []);
 
   return (
-    <div ref={dropdownRef} style={{ position: "relative" }}>
-      <button
+    <div ref={dropdownRef} className="relative">
+      <motion.button
         id="user-profile-menu-button"
         onClick={() => setIsOpen(!isOpen)}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.5rem",
-          padding: "0.35rem 0.65rem 0.35rem 0.4rem",
-          background: "rgba(255, 255, 255, 0.05)",
-          border: "1px solid rgba(107, 70, 255, 0.2)",
-          borderRadius: "999px",
-          cursor: "pointer",
-          transition: "all 150ms ease",
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "rgba(107, 70, 255, 0.12)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = "rgba(255, 255, 255, 0.05)";
-        }}
+        whileHover={{ scale: 1.02 }}
+        whileTap={{ scale: 0.97 }}
+        transition={{ duration: 0.15 }}
+        className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-[var(--bg-input)] border border-[var(--border-color)] hover:border-purple-500/40 hover:bg-purple-500/10 transition-colors cursor-pointer"
       >
-        <div
-          style={{
-            width: "28px",
-            height: "28px",
-            borderRadius: "50%",
-            background: "linear-gradient(135deg, #6B46FF, #9333EA)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "white",
-            fontWeight: 700,
-            fontSize: "0.78rem",
-          }}
-        >
+        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-sm">
           {initial}
         </div>
-        <span
-          style={{
-            fontSize: "0.82rem",
-            fontWeight: 600,
-            color: "var(--text-primary)",
-            maxWidth: "100px",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {user?.full_name?.split(" ")[0] || "User"}
+        <span className="hidden sm:inline text-xs font-semibold text-[var(--text-primary)] max-w-[90px] truncate">
+          {firstName}
         </span>
-        <ChevronDown size={14} color="var(--text-muted)" />
-      </button>
-
-      {isOpen && (
-        <div
-          className="animate-fade-up"
-          style={{
-            position: "absolute",
-            right: 0,
-            top: "calc(100% + 0.5rem)",
-            width: "200px",
-            background: "rgba(20, 14, 40, 0.98)",
-            border: "1px solid rgba(107, 70, 255, 0.2)",
-            borderRadius: "14px",
-            padding: "0.5rem",
-            boxShadow: "0 10px 40px rgba(0,0,0,0.5), 0 0 30px rgba(107,70,255,0.15)",
-            backdropFilter: "blur(20px)",
-            zIndex: 100,
-          }}
+        <motion.div
+          animate={{ rotate: isOpen ? 180 : 0 }}
+          transition={{ duration: 0.2 }}
         >
-          <div
-            style={{
-              padding: "0.5rem 0.75rem",
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-              marginBottom: "0.35rem",
-            }}
-          >
-            <p
-              style={{
-                fontSize: "0.82rem",
-                fontWeight: 600,
-                color: "var(--text-primary)",
-                margin: 0,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {user?.full_name || "User"}
-            </p>
-            <p
-              style={{
-                fontSize: "0.72rem",
-                color: "var(--text-muted)",
-                margin: "0.1rem 0 0",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {user?.email}
-            </p>
-          </div>
+          <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+        </motion.div>
+      </motion.button>
 
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              router.push("/settings");
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.6rem",
-              width: "100%",
-              padding: "0.5rem 0.75rem",
-              background: "none",
-              border: "none",
-              borderRadius: "8px",
-              color: "var(--text-secondary)",
-              fontSize: "0.82rem",
-              fontWeight: 500,
-              cursor: "pointer",
-              textAlign: "left",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "rgba(107, 70, 255, 0.1)";
-              e.currentTarget.style.color = "var(--text-primary)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "none";
-              e.currentTarget.style.color = "var(--text-secondary)";
-            }}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 5 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 5 }}
+            transition={{ duration: 0.15 }}
+            className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-[var(--bg-modal)] border border-[var(--border-color)] p-2 shadow-2xl backdrop-blur-2xl z-50 divide-y divide-purple-500/10"
           >
-            <Settings size={15} />
-            <span>Settings</span>
-          </button>
+            {/* Header info */}
+            <div className="px-3 py-2">
+              <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                {user?.full_name || "Plenary User"}
+              </p>
+              <p className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">
+                {user?.email}
+              </p>
+            </div>
 
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              logout();
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.6rem",
-              width: "100%",
-              padding: "0.5rem 0.75rem",
-              background: "none",
-              border: "none",
-              borderRadius: "8px",
-              color: "#F87171",
-              fontSize: "0.82rem",
-              fontWeight: 500,
-              cursor: "pointer",
-              textAlign: "left",
-              marginTop: "0.2rem",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "rgba(248, 113, 113, 0.1)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "none";
-            }}
-          >
-            <LogOut size={15} />
-            <span>Logout</span>
-          </button>
-        </div>
-      )}
+            {/* Menu links */}
+            <div className="py-1 space-y-0.5">
+              <button
+                onClick={() => {
+                  setIsOpen(false);
+                  router.push("/settings");
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors text-left"
+              >
+                <Settings className="h-3.5 w-3.5 text-purple-400" />
+                <span>Settings & Preferences</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsOpen(false);
+                  logout();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors text-left"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

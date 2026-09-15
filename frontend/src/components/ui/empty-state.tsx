@@ -1,0 +1,131 @@
+"use client";
+
+import * as React from "react";
+import { motion, type HTMLMotionProps } from "motion/react";
+import { Sparkles, Inbox, FolderSearch, AlertCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+
+export type EmptyStateVariant = "default" | "search" | "ai" | "error" | "compact";
+
+export interface EmptyStateAction {
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
+  icon?: React.ReactNode;
+}
+
+export interface EmptyStateProps extends Omit<HTMLMotionProps<"div">, "children"> {
+  title: string;
+  description?: string;
+  icon?: React.ReactNode;
+  variant?: EmptyStateVariant;
+  action?: EmptyStateAction | React.ReactNode;
+  secondaryAction?: EmptyStateAction | React.ReactNode;
+  children?: React.ReactNode;
+}
+
+const variantIcons: Record<EmptyStateVariant, React.ReactNode> = {
+  default: <Inbox className="h-8 w-8 text-purple-400" />,
+  search: <FolderSearch className="h-8 w-8 text-blue-400" />,
+  ai: <Sparkles className="h-8 w-8 text-purple-400" />,
+  error: <AlertCircle className="h-8 w-8 text-rose-400" />,
+  compact: <Inbox className="h-6 w-6 text-purple-400" />,
+};
+
+export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
+  (
+    {
+      title,
+      description,
+      icon,
+      variant = "default",
+      action,
+      secondaryAction,
+      children,
+      className,
+      ...props
+    },
+    ref
+  ) => {
+    const isCompact = variant === "compact";
+    const renderedIcon = icon ?? variantIcons[variant];
+
+    const renderAction = (act: EmptyStateAction | React.ReactNode) => {
+      if (!act) return null;
+      if (React.isValidElement(act)) return act;
+
+      const actionObj = act as EmptyStateAction;
+      return (
+        <Button
+          variant={actionObj.variant || "default"}
+          onClick={actionObj.onClick}
+          className="gap-2 font-medium"
+        >
+          {actionObj.icon}
+          {actionObj.label}
+        </Button>
+      );
+    };
+
+    return (
+      <motion.div
+        ref={ref}
+        initial={{ opacity: 0, y: 14, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        className={cn(
+          "relative flex flex-col items-center justify-center text-center rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-md overflow-hidden",
+          isCompact ? "p-6" : "p-10 lg:p-14",
+          className
+        )}
+        {...props}
+      >
+        {/* Subtle radial glow in background */}
+        <div className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 h-44 w-72 rounded-full bg-purple-600/10 blur-3xl" />
+
+        {/* Icon container with glowing ring */}
+        {renderedIcon && (
+          <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-purple-500/20 bg-purple-500/10 shadow-[0_0_24px_rgba(107,70,255,0.15)]">
+            {renderedIcon}
+          </div>
+        )}
+
+        {/* Title */}
+        <h3
+          className={cn(
+            "font-semibold text-[var(--text-primary)] tracking-tight",
+            isCompact ? "text-base" : "text-xl sm:text-2xl"
+          )}
+        >
+          {title}
+        </h3>
+
+        {/* Description */}
+        {description && (
+          <p
+            className={cn(
+              "mt-2 text-[var(--text-secondary)] leading-relaxed max-w-md",
+              isCompact ? "text-xs" : "text-sm"
+            )}
+          >
+            {description}
+          </p>
+        )}
+
+        {/* Primary & Secondary Actions */}
+        {(action || secondaryAction) && (
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {renderAction(action)}
+            {renderAction(secondaryAction)}
+          </div>
+        )}
+
+        {children}
+      </motion.div>
+    );
+  }
+);
+
+EmptyState.displayName = "EmptyState";
