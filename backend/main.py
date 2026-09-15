@@ -73,11 +73,17 @@ add_exception_handlers(app)
 # Allow the React dev server to call this API from the browser.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "https://plenary-ai.vercel.app",
+    ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # ── Unprefixed routes ────────────────────────────────────────────────────────
 # IMPORTANT: search_routes MUST come before meeting_routes so literal paths
