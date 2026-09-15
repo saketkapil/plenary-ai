@@ -79,9 +79,12 @@ Thumbs.db
 
 # ── AI Model Weights & Cache ─────────────────────────────────────────────────
 .cache/
-models/
-huggingface/
-torch/
+/models/
+/huggingface/
+/torch/
+*.safetensors
+*.pt
+*.bin
 
 # ── Logs & Temporary Files ───────────────────────────────────────────────────
 *.log
