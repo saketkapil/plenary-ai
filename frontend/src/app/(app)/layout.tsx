@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
+import VoiceAssistantWidget from "@/components/assistant/VoiceAssistantWidget";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
@@ -31,8 +32,8 @@ function AppShell({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bg-app)]">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 text-purple-500 animate-spin" />
-          <p className="text-xs text-slate-400">Loading Plenary AI...</p>
+          <Loader2 className="h-8 w-8 text-amber-500 animate-spin" />
+          <p className="text-xs text-[var(--text-muted)]">Loading Plenary AI...</p>
         </div>
       </div>
     );
@@ -42,12 +43,12 @@ function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen text-[var(--text-primary)] relative overflow-x-hidden">
-      {/* Ambient glassmorphic light glow effects for real translucent refraction */}
+      {/* Ambient glassmorphic light glow effects — Elegant Luxury Wine & Amber Aura */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-[15%] -left-[10%] h-[600px] w-[600px] rounded-full bg-violet-500/[0.18] dark:bg-violet-700/[0.12] blur-[130px] animate-float-orb-slow" />
-        <div className="absolute top-[20%] -right-[8%] h-[640px] w-[640px] rounded-full bg-blue-500/[0.14] dark:bg-blue-800/[0.08] blur-[140px] animate-float-orb-alt" />
-        <div className="absolute -bottom-[10%] left-[20%] h-[580px] w-[580px] rounded-full bg-indigo-500/[0.14] dark:bg-indigo-900/[0.10] blur-[130px] animate-float-orb" />
-        <div className="absolute top-[50%] left-[3%] h-[440px] w-[440px] rounded-full bg-purple-400/[0.12] dark:bg-purple-900/[0.08] blur-[120px]" />
+        <div className="absolute -top-[15%] -left-[10%] h-[600px] w-[600px] rounded-full bg-amber-600/[0.08] dark:bg-amber-800/[0.06] blur-[140px] animate-float-orb-slow" />
+        <div className="absolute top-[20%] -right-[8%] h-[640px] w-[640px] rounded-full bg-red-800/[0.07] dark:bg-red-950/[0.12] blur-[150px] animate-float-orb-alt" />
+        <div className="absolute -bottom-[10%] left-[20%] h-[580px] w-[580px] rounded-full bg-[#9b2c2c]/[0.06] dark:bg-[#7f1d1d]/[0.08] blur-[130px] animate-float-orb" />
+        <div className="absolute top-[50%] left-[3%] h-[440px] w-[440px] rounded-full bg-amber-500/[0.06] dark:bg-amber-950/[0.07] blur-[120px]" />
       </div>
 
       {/* Sidebar (handles desktop fixed + mobile slide-out drawer) */}
@@ -60,6 +61,9 @@ function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Global Voice & In-Context Assistant */}
+      <VoiceAssistantWidget />
     </div>
   );
 }

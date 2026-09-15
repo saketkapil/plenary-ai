@@ -13,7 +13,7 @@ export default function EmptyMeetings({ onUploadClick }: EmptyMeetingsProps) {
     <div className="py-8">
       <EmptyState
         variant="ai"
-        icon={<Sparkles className="h-9 w-9 text-purple-400" />}
+        icon={<Sparkles className="h-9 w-9 text-amber-500" />}
         title="Welcome to Plenary AI"
         description="Get started by uploading your first meeting audio, video, or PDF document. Our AI pipeline will transcribe, diarize, and generate executive summaries automatically."
         action={{

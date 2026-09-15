@@ -29,7 +29,7 @@ const ShimmerButton = React.forwardRef<HTMLButtonElement, ShimmerButtonProps>(
       <button
         ref={ref}
         className={cn(
-          "relative inline-flex h-10 items-center justify-center overflow-hidden rounded-xl px-5 font-semibold text-sm text-white transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-purple-600/25 hover:shadow-purple-600/40 cursor-pointer border-0",
+          "relative inline-flex h-10 items-center justify-center overflow-hidden rounded-xl px-5 font-semibold text-sm text-white transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-red-950/40 hover:shadow-amber-500/25 cursor-pointer border border-amber-500/30",
           className
         )}
         style={{

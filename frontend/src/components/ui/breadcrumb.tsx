@@ -126,7 +126,7 @@ const BreadcrumbLink = React.forwardRef<
       ref={ref}
       href={href}
       className={cn(
-        "flex items-center text-slate-400 transition-colors duration-150 hover:text-purple-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-purple-500 rounded-sm font-medium",
+        "flex items-center text-[var(--text-muted)] transition-colors duration-150 hover:text-amber-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-500 rounded-sm font-medium",
         className
       )}
       {...props}
@@ -145,7 +145,7 @@ const BreadcrumbPage = React.forwardRef<
     aria-disabled="true"
     aria-current="page"
     className={cn(
-      "flex items-center font-semibold text-purple-400 dark:text-purple-300 drop-shadow-[0_0_8px_rgba(107,70,255,0.25)]",
+      "flex items-center font-semibold text-amber-700 dark:text-amber-300 drop-shadow-[0_0_8px_rgba(217,119,6,0.25)]",
       className
     )}
     {...props}

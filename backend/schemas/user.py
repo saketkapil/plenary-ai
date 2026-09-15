@@ -26,6 +26,12 @@ class UserLogin(BaseModel):
     password: str
 
 
+class UserUpdate(BaseModel):
+    """Payload for updating user profile."""
+    full_name: str | None = None
+    email: EmailStr | None = None
+
+
 class UserResponse(BaseModel):
     """
     What we send back to the client after register/login/me.

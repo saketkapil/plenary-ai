@@ -1,58 +1,97 @@
-# Environment & Credentials
+# ============================================================================
+# PLENARY AI — GITIGNORE FOR PRODUCTION DEPLOYMENT
+# ============================================================================
+
+# ── Environment & Secrets ───────────────────────────────────────────────────
 .env
 .env.*
+.env.local
+.env.production
+.env.development
 !.env.example
 
-# Python & Virtual Environments
+# ── Python & Virtual Environments ───────────────────────────────────────────
 venv/
 .venv/
+env/
+ENV/
 ai-env/
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
+.installed.cfg
+*.egg
 .pytest_cache/
 .coverage
 htmlcov/
 .coverage.*
+.hypothesis/
 
-# Databases & SQLite
+# ── Databases & Persistent Local Storage ─────────────────────────────────────
 *.db
 *.sqlite
 *.sqlite3
-
-# Node & Next.js
-node_modules/
-.next/
-out/
-build/
-dist/
-*.tsbuildinfo
-next-env.d.ts
-
-# Operating Systems & IDEs
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-.kiro/
-
-# AI Model Caches & Weights
-.cache/
-models/
-
-# Application Runtime Storage & Uploads
 meeting_data/temp/*
 !meeting_data/temp/.gitkeep
 local_storage/*
 !local_storage/.gitkeep
+uploads/
+media/
 evaluation_reports/
 
-# Logs
+# ── Node.js & Next.js Frontend ───────────────────────────────────────────────
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+out/
+frontend/out/
+build/
+frontend/build/
+dist/
+frontend/dist/
+*.tsbuildinfo
+frontend/*.tsbuildinfo
+.npm/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+next-env.d.ts
+
+# ── OS & IDE Artifacts ───────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+.kiro/
+.agents/
+
+# ── AI Model Weights & Cache ─────────────────────────────────────────────────
+.cache/
+models/
+huggingface/
+torch/
+
+# ── Logs & Temporary Files ───────────────────────────────────────────────────
 *.log
 backend_processing.log
+celery.log
+worker.log
+*.tmp
+*.temp
 
-# Temporary / Scratch Scripts
+# ── Scratch & Debug Scripts ──────────────────────────────────────────────────
 check_*.py
 debug_*.py
 verify_*.py
@@ -61,5 +100,4 @@ test_meeting*_again.py
 test_reprocess.py
 test_intelligence_*.py
 fix_alembic_head.py
-seed_database.py
 activate_ai_env.*

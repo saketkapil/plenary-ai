@@ -35,7 +35,7 @@ export default function DashboardStats({ meetings, isLoading }: DashboardStatsPr
     {
       title: "Total Meetings",
       value: totalCount,
-      icon: <Video className="h-5 w-5 text-purple-400" />,
+      icon: <Video className="h-5 w-5 text-amber-400" />,
       description: "All uploaded & recorded sessions",
       filterPath: "/meetings",
       variant: "glow" as const,

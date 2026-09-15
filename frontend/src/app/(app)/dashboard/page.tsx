@@ -71,20 +71,20 @@ function CreateMeetingModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-purple-950/30"
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-stone-950/40"
       >
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">
+            <h3 className="text-lg font-bold font-serif text-[var(--text-primary)]">
               Create New Meeting
             </h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Set up a meeting shell to process and analyze
+              Set up an executive session shell to process and analyze
             </p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors"
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -99,17 +99,17 @@ function CreateMeetingModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-              Meeting Title <span className="text-purple-400">*</span>
+              Meeting Title <span className="text-amber-500">*</span>
             </label>
             <Input
               id="upload-modal-title"
               type="text"
-              placeholder="e.g. Q3 Strategy Sync"
+              placeholder="e.g. Executive Board Strategy Sync"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
               autoFocus
-              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
             />
           </div>
 
@@ -120,10 +120,10 @@ function CreateMeetingModal({
             <Input
               id="upload-modal-desc"
               type="text"
-              placeholder="Key agenda or project details"
+              placeholder="Key agenda or strategic objectives"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
             />
           </div>
 
@@ -133,14 +133,14 @@ function CreateMeetingModal({
               variant="outline"
               onClick={onClose}
               disabled={isLoading}
-              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-purple-500/10 hover:text-[var(--text-primary)]"
+              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={isLoading}
-              className="flex-[2] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold gap-2 shadow-lg shadow-purple-600/20"
+              className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold gap-2 shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
             >
               {isLoading ? (
                 <>

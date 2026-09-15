@@ -2,12 +2,11 @@
 
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/lib/api";
 import { validateLoginForm } from "@/utils/validation";
-import { Eye, EyeOff, Loader2, Mail, Lock } from "lucide-react";
+import { Eye, EyeOff, Loader2, Mail, Lock, AlertCircle } from "lucide-react";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -44,42 +43,54 @@ export default function LoginForm() {
   };
 
   return (
-    <div
-      className="animate-fade-up w-full max-w-[500px] flex flex-col justify-center"
-    >
-      {/* Outer rounded square glow container */}
-      <div className="w-full rounded-[32px] p-[1.5px] bg-gradient-to-b from-purple-500/40 via-purple-800/20 to-indigo-900/30 shadow-[0_0_60px_rgba(107,70,255,0.25)]">
-        {/* Glass Card */}
-        <div className="relative rounded-[30px] bg-[#120B29]/80 backdrop-blur-2xl border border-white/10 p-8 sm:p-10 flex flex-col justify-between overflow-hidden shadow-2xl">
-          {/* Top Radial Glow */}
-          <div className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 h-36 w-72 rounded-full bg-purple-600/30 blur-3xl" />
+    <div className="animate-fade-up w-full max-w-[440px] flex flex-col justify-center">
+      {/* Outer Executive Card Container with Light & Dark Shadows */}
+      <div className="w-full rounded-2xl p-[1px] bg-gradient-to-b from-amber-600/20 via-amber-200/50 to-stone-200/60 dark:from-amber-500/30 dark:via-stone-800/60 dark:to-stone-800/20 shadow-[0_20px_50px_rgba(180,83,9,0.07),0_4px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_16px_50px_rgba(0,0,0,0.6),0_0_30px_rgba(185,28,28,0.12)] transition-colors">
+        {/* Glass Card Surface */}
+        <div className="relative rounded-[15px] bg-white/95 dark:bg-[#171412]/95 backdrop-blur-2xl border border-[#f5e8d2] dark:border-stone-800/80 p-7 sm:p-9 flex flex-col justify-between overflow-hidden shadow-2xl transition-colors">
+          {/* Subtle Top Radial Glow */}
+          <div className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 h-28 w-64 rounded-full bg-amber-500/10 dark:bg-amber-600/10 blur-2xl" />
 
           <div>
-            {/* Logo & Header */}
-            <div className="text-center mb-7">
-              <div className="flex justify-center mb-4">
-                <div className="w-16 h-16 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center p-3 shadow-lg shadow-purple-500/20">
-                  <Image
-                    src="/Logo.png"
-                    alt="Plenary"
-                    width={48}
-                    height={48}
-                    className="object-contain"
-                  />
+            {/* Brand Logo & Header */}
+            <div className="text-center mb-6">
+              <div className="flex justify-center mb-3">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#9b2c2c] via-[#7f1d1d] to-[#b45309] border border-amber-500/40 flex items-center justify-center p-2.5 shadow-lg shadow-red-950/30 transition-transform hover:scale-105 duration-200">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="w-6 h-6 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)]"
+                  >
+                    <path
+                      d="M4 10V14M8 6V18M12 3V21M16 7V17M20 11V13"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="18" cy="5" r="1.5" fill="#fef3c7" />
+                  </svg>
                 </div>
               </div>
-              <h1 className="font-extrabold text-2xl sm:text-3xl text-white tracking-tight">
+
+              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono uppercase tracking-widest text-amber-800 dark:text-amber-400 font-semibold mb-2">
+                Executive Suite
+              </div>
+
+              <h1 className="font-serif font-bold text-2xl text-stone-900 dark:text-white tracking-tight">
                 Welcome back
               </h1>
-              <p className="text-sm text-slate-300 mt-1">
-                Sign in to your Plenary account
+              <p className="text-xs text-stone-600 dark:text-stone-400 mt-1 font-sans">
+                Sign in to your Plenary AI workspace
               </p>
             </div>
 
-            {/* General Error Banner */}
+            {/* Error Banner */}
             {generalError && (
-              <div className="mb-5 rounded-xl border border-rose-500/30 bg-rose-500/15 p-3.5 text-center text-xs font-semibold text-rose-200">
-                {generalError}
+              <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 p-3 text-center text-xs font-medium text-rose-700 dark:text-rose-200 flex items-center justify-center gap-2">
+                <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <span>{generalError}</span>
               </div>
             )}
 
@@ -87,88 +98,104 @@ export default function LoginForm() {
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Email Field */}
               <div>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                <label
+                  htmlFor="login-email"
+                  className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
+                >
+                  Work Email
+                </label>
+                <div className="relative group">
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
                     id="login-email"
                     type="email"
-                    placeholder="Email address"
+                    placeholder="name@company.com"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
                     }}
-                    className={`w-full h-12 rounded-xl bg-slate-950/60 border ${
-                      errors.email ? "border-rose-500/60" : "border-purple-500/25 focus:border-purple-500"
-                    } pl-11 pr-4 text-sm text-white placeholder:text-slate-400 outline-none backdrop-blur-md transition-all`}
+                    className={`w-full h-11 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                      errors.email
+                        ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                        : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
+                    } pl-10 pr-4 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
                   />
                 </div>
                 {errors.email && (
-                  <p className="text-rose-300 text-xs mt-1 ml-2">{errors.email}</p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1.5 ml-1 font-medium">{errors.email}</p>
                 )}
               </div>
 
               {/* Password Field */}
               <div>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1.5"
+                >
+                  Password
+                </label>
+                <div className="relative group">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
                     id="login-password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="Password"
+                    placeholder="••••••••••••"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
                     }}
-                    className={`w-full h-12 rounded-xl bg-slate-950/60 border ${
-                      errors.password ? "border-rose-500/60" : "border-purple-500/25 focus:border-purple-500"
-                    } pl-11 pr-11 text-sm text-white placeholder:text-slate-400 outline-none backdrop-blur-md transition-all`}
+                    className={`w-full h-11 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                      errors.password
+                        ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                        : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
+                    } pl-10 pr-10 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300 p-1 cursor-pointer transition-colors"
                     aria-label="Toggle password visibility"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
                 {errors.password && (
-                  <p className="text-rose-300 text-xs mt-1 ml-2">{errors.password}</p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1.5 ml-1 font-medium">{errors.password}</p>
                 )}
               </div>
 
               {/* Remember Me & Forgot Password */}
-              <div className="flex items-center justify-between text-xs text-slate-300 pt-1">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
+              <div className="flex items-center justify-between text-xs text-stone-600 dark:text-stone-400 pt-0.5">
+                <label className="flex items-center gap-2 cursor-pointer select-none group">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="accent-purple-600 h-3.5 w-3.5 rounded cursor-pointer"
+                    className="accent-amber-600 h-3.5 w-3.5 rounded cursor-pointer border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
                   />
-                  <span>Remember me</span>
+                  <span className="group-hover:text-stone-900 dark:group-hover:text-stone-300 transition-colors">Remember me</span>
                 </label>
 
                 <Link
                   href="/forgot-password"
-                  className="text-purple-300 hover:text-purple-200 font-medium transition-colors"
+                  className="text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 font-medium transition-colors hover:underline"
                 >
                   Forgot password?
                 </Link>
               </div>
 
-              {/* Login Button */}
+              {/* Submit Button */}
               <button
                 id="login-submit"
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-purple-600/30 hover:shadow-purple-600/50 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer mt-2"
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] text-white font-semibold text-sm shadow-lg shadow-red-950/20 dark:shadow-red-950/40 hover:shadow-red-950/50 border border-amber-500/30 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer active:scale-[0.99] mt-2"
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
                     <span>Signing In...</span>
                   </>
                 ) : (
@@ -179,11 +206,11 @@ export default function LoginForm() {
           </div>
 
           {/* Footer Link */}
-          <p className="text-center text-xs text-slate-300 mt-6">
+          <p className="text-center text-xs text-stone-600 dark:text-stone-400 mt-6">
             Don&apos;t have an account?{" "}
             <Link
               href="/register"
-              className="text-purple-300 hover:text-purple-200 font-bold ml-1 transition-colors"
+              className="text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 font-semibold ml-1 transition-colors hover:underline"
             >
               Create account
             </Link>

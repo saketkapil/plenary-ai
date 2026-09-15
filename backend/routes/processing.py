@@ -47,6 +47,7 @@ from backend.models.user import User
 from backend.middleware.rate_limit import limiter
 from backend.tasks import process_meeting  # Celery task — must be imported here
 
+from backend.schemas.action_item import ActionItemUpdate, ActionItemResponse
 from backend.schemas.processing import (
     ActionItemsListResponse,
     ChunksListResponse,
@@ -147,18 +148,6 @@ async def enqueue_processing(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Meeting is already being processed. Poll /status for progress.",
-        )
-    if current_status in (
-        MeetingStatus.SUMMARY_READY.value,
-        MeetingStatus.EMBEDDING_COMPLETE.value,
-        MeetingStatus.COMPLETED.value,
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Meeting has already been processed (status={current_status}). "
-                "Use POST /retry only if the meeting is in FAILED state."
-            ),
         )
     if current_status == MeetingStatus.QUEUED.value:
         raise HTTPException(
@@ -402,6 +391,50 @@ async def get_action_items(
     return ActionItemsListResponse(
         meeting_id=meeting_id, action_items=rows, total=len(rows)
     )
+
+
+@router.patch(
+    "/{meeting_id}/action-items/{action_item_id}",
+    response_model=ActionItemResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Update action item status or details",
+)
+async def update_action_item(
+    meeting_id: int,
+    action_item_id: int,
+    payload: ActionItemUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ActionItemResponse:
+    await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    result = await db_execute(
+        db,
+        select(ActionItem).filter(
+            ActionItem.id == action_item_id,
+            ActionItem.meeting_id == meeting_id,
+        ),
+    )
+    action_item = result.scalars().first()
+    if not action_item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Action item {action_item_id} not found",
+        )
+    if payload.status is not None:
+        action_item.status = (
+            payload.status.value
+            if hasattr(payload.status, "value")
+            else str(payload.status)
+        )
+    if payload.assignee is not None:
+        action_item.assignee = payload.assignee
+    if payload.task is not None:
+        action_item.task = payload.task
+    if payload.deadline is not None:
+        action_item.deadline = payload.deadline
+    await db_commit(db)
+    await db_refresh(db, action_item)
+    return ActionItemResponse.model_validate(action_item)
 
 
 @router.get(

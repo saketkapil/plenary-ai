@@ -27,11 +27,11 @@ export interface EmptyStateProps extends Omit<HTMLMotionProps<"div">, "children"
 }
 
 const variantIcons: Record<EmptyStateVariant, React.ReactNode> = {
-  default: <Inbox className="h-8 w-8 text-purple-400" />,
-  search: <FolderSearch className="h-8 w-8 text-blue-400" />,
-  ai: <Sparkles className="h-8 w-8 text-purple-400" />,
+  default: <Inbox className="h-8 w-8 text-amber-500" />,
+  search: <FolderSearch className="h-8 w-8 text-amber-600 dark:text-amber-400" />,
+  ai: <Sparkles className="h-8 w-8 text-amber-500" />,
   error: <AlertCircle className="h-8 w-8 text-rose-400" />,
-  compact: <Inbox className="h-6 w-6 text-purple-400" />,
+  compact: <Inbox className="h-6 w-6 text-amber-500" />,
 };
 
 export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
@@ -82,15 +82,15 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
         )}
         {...props}
       >
-        {/* Subtle radial glow in background */}
-        <div className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 h-44 w-72 rounded-full bg-purple-600/10 blur-3xl" />
+        {/* Ambient background glow */}
+        <div className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 h-44 w-72 rounded-full bg-amber-600/10 blur-3xl" />
 
-        {/* Icon container with glowing ring */}
-        {renderedIcon && (
-          <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-purple-500/20 bg-purple-500/10 shadow-[0_0_24px_rgba(107,70,255,0.15)]">
+        <div className="relative z-10 flex flex-col items-center">
+          {/* Icon with soft illuminated container */}
+          <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 shadow-[0_0_24px_rgba(217,119,6,0.12)]">
             {renderedIcon}
           </div>
-        )}
+        </div>
 
         {/* Title */}
         <h3

@@ -133,11 +133,11 @@ function UploadModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-purple-950/30"
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-stone-950/40"
       >
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">Upload Recording</h3>
+            <h3 className="text-lg font-bold font-serif text-[var(--text-primary)]">Upload Recording</h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate max-w-[280px]">
               {meeting.title}
             </p>
@@ -145,7 +145,7 @@ function UploadModal({
           {!uploading && (
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
@@ -169,15 +169,15 @@ function UploadModal({
           }}
           className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 mb-4 ${
             file
-              ? "border-purple-500/60 bg-purple-500/10"
-              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-purple-500/40 hover:bg-purple-500/5"
+              ? "border-amber-500/60 bg-amber-500/10"
+              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-amber-500/40 hover:bg-amber-500/5"
           }`}
         >
-          <Upload className={`h-8 w-8 mb-2 ${file ? "text-purple-400" : "text-[var(--text-muted)]"}`} />
+          <Upload className={`h-8 w-8 mb-2 ${file ? "text-amber-500" : "text-[var(--text-muted)]"}`} />
           {file ? (
             <div>
               <p className="text-sm font-semibold text-[var(--text-primary)]">{file.name}</p>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">{formatFileSize(file.size)}</p>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono">{formatFileSize(file.size)}</p>
             </div>
           ) : (
             <div>
@@ -204,11 +204,11 @@ function UploadModal({
           <div className="space-y-1.5 mb-4">
             <div className="flex justify-between text-xs font-medium text-[var(--text-secondary)]">
               <span>Uploading to cloud storage...</span>
-              <span className="text-purple-400 font-bold">{progress}%</span>
+              <span className="text-amber-500 font-bold font-mono">{progress}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-stone-800 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 transition-all duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] to-[#b45309] transition-all duration-300"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -221,14 +221,14 @@ function UploadModal({
             variant="outline"
             onClick={onClose}
             disabled={uploading}
-            className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-purple-500/10 hover:text-[var(--text-primary)]"
+            className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
           >
             Cancel
           </Button>
           <Button
             onClick={handleUpload}
             disabled={!file || uploading}
-            className="flex-[2] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold gap-2 shadow-lg shadow-purple-600/20"
+            className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold gap-2 shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
           >
             {uploading ? (
               <>
@@ -296,16 +296,16 @@ function CreateMeetingModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-purple-950/30"
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-stone-950/40"
       >
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">Create New Meeting</h3>
+            <h3 className="text-lg font-bold font-serif text-[var(--text-primary)]">Create New Meeting</h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">Initialize a meeting session</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors"
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
@@ -320,7 +320,7 @@ function CreateMeetingModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-              Meeting Title <span className="text-purple-400">*</span>
+              Meeting Title <span className="text-amber-500">*</span>
             </label>
             <Input
               type="text"
@@ -329,7 +329,7 @@ function CreateMeetingModal({
               onChange={(e) => setTitle(e.target.value)}
               required
               autoFocus
-              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
             />
           </div>
 
@@ -342,7 +342,7 @@ function CreateMeetingModal({
               placeholder="Key agenda, project goals, or participant notes"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
             />
           </div>
 
@@ -352,14 +352,14 @@ function CreateMeetingModal({
               variant="outline"
               onClick={onClose}
               disabled={isLoading}
-              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-purple-500/10 hover:text-[var(--text-primary)]"
+              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={isLoading}
-              className="flex-[2] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold gap-2 shadow-lg shadow-purple-600/20"
+              className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold gap-2 shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
             >
               {isLoading ? (
                 <>
@@ -456,14 +456,14 @@ function MeetingsContent() {
       <BlurFade delay={0.02} inView={false}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight flex items-center gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold font-serif text-[var(--text-primary)] tracking-tight flex items-center gap-3">
               Meetings
-              <span className="inline-flex items-center justify-center rounded-full bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 text-xs font-bold text-purple-400">
+              <span className="inline-flex items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
                 {meetings.length}
               </span>
             </h1>
             <p className="text-sm text-[var(--text-secondary)] mt-1">
-              Browse, search, and manage your intelligence recordings
+              Browse, search, and manage executive recordings and AI intelligence
             </p>
           </div>
 
@@ -472,16 +472,16 @@ function MeetingsContent() {
               variant="outline"
               size="sm"
               onClick={() => refetch()}
-              className="gap-1.5 border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-purple-500/10"
+              className="gap-1.5 border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-amber-500/10"
               title="Refresh meetings list"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin text-purple-400" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin text-amber-500" : ""}`} />
               <span className="hidden sm:inline">Refresh</span>
             </Button>
 
             <Button
               onClick={() => setShowCreate(true)}
-              className="gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold shadow-lg shadow-purple-600/20"
+              className="gap-2 bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" />
               <span>New Meeting</span>
@@ -501,7 +501,7 @@ function MeetingsContent() {
               placeholder="Search meetings by title or description..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9 bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm h-9"
+              className="pl-9 bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm h-9"
             />
             {searchTerm && (
               <button
@@ -524,13 +524,13 @@ function MeetingsContent() {
                   className={`relative rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     isSelected
                       ? "text-white"
-                      : "bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 border border-[var(--border-color)]"
+                      : "bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 border border-[var(--border-color)]"
                   }`}
                 >
                   {isSelected && (
                     <motion.div
                       layoutId="meeting-status-filter-pill"
-                      className="absolute inset-0 rounded-full bg-purple-600 shadow-sm shadow-purple-600/30"
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   )}
@@ -554,7 +554,7 @@ function MeetingsContent() {
               {viewMode === "grid" && (
                 <motion.div
                   layoutId="meetings-viewmode-pill"
-                  className="absolute inset-0 rounded-md bg-purple-600 shadow-sm"
+                  className="absolute inset-0 rounded-md bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
                   transition={{ type: "spring", stiffness: 450, damping: 32 }}
                 />
               )}
@@ -572,7 +572,7 @@ function MeetingsContent() {
               {viewMode === "list" && (
                 <motion.div
                   layoutId="meetings-viewmode-pill"
-                  className="absolute inset-0 rounded-md bg-purple-600 shadow-sm"
+                  className="absolute inset-0 rounded-md bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
                   transition={{ type: "spring", stiffness: 450, damping: 32 }}
                 />
               )}
@@ -593,7 +593,7 @@ function MeetingsContent() {
         <div className="py-8">
           <EmptyState
             variant={searchTerm || statusFilter ? "search" : "default"}
-            icon={<Video className="h-8 w-8 text-purple-400" />}
+            icon={<Video className="h-8 w-8 text-amber-500" />}
             title={
               searchTerm || statusFilter
                 ? "No meetings match your criteria"
@@ -651,7 +651,7 @@ function MeetingsContent() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-xs gap-1 border-purple-500/30 text-purple-400 hover:bg-purple-500/15"
+                          className="h-7 text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15"
                           onClick={(e) => {
                             e.stopPropagation();
                             setUploadMeeting(meeting);
@@ -661,7 +661,7 @@ function MeetingsContent() {
                           Upload File
                         </Button>
                       ) : (
-                        <span className="text-[11px] text-[var(--text-muted)]">
+                        <span className="text-[11px] text-[var(--text-muted)] font-mono">
                           {formatFileSize(meeting.file_size)}
                         </span>
                       )}
@@ -700,15 +700,15 @@ function MeetingsContent() {
                     whileHover={{ x: 2 }}
                     transition={{ duration: 0.15 }}
                     onClick={() => router.push(`/meetings/${meeting.id}`)}
-                    className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-purple-500/5 cursor-pointer"
+                    className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-amber-500/5 cursor-pointer"
                   >
                     <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10 text-purple-400 flex-shrink-0 mt-0.5 sm:mt-0">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5 sm:mt-0">
                         <FileAudio className="h-4 w-4" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <h4 className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-purple-400 transition-colors truncate">
+                          <h4 className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-[#9b2c2c] dark:group-hover:text-amber-400 transition-colors truncate">
                             {meeting.title}
                           </h4>
                           <MeetingStatusBadge status={meeting.status} size="sm" />
@@ -719,12 +719,12 @@ function MeetingsContent() {
                               {meeting.description}
                             </span>
                           )}
-                          <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                          <span className="inline-flex items-center gap-1 text-[var(--text-muted)] font-mono">
                             <Calendar className="h-3 w-3" />
                             {formatDate(meeting.created_at)}
                           </span>
                           {meeting.file_size && (
-                            <span className="text-[var(--text-muted)]">{formatFileSize(meeting.file_size)}</span>
+                            <span className="text-[var(--text-muted)] font-mono">{formatFileSize(meeting.file_size)}</span>
                           )}
                         </div>
                       </div>
@@ -738,7 +738,7 @@ function MeetingsContent() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-xs gap-1 border-purple-500/30 text-purple-400 hover:bg-purple-500/15"
+                          className="h-7 text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15"
                           onClick={() => setUploadMeeting(meeting)}
                         >
                           <Upload className="h-3 w-3" />
@@ -759,7 +759,7 @@ function MeetingsContent() {
                         )}
                       </button>
 
-                      <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-purple-400 group-hover:translate-x-0.5 transition-all" />
+                      <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
                     </div>
                   </motion.div>
                 ))}

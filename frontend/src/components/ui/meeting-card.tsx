@@ -84,31 +84,31 @@ export const MeetingCard = React.forwardRef<HTMLDivElement, MeetingCardProps>(
         transition={{ duration: 0.3 }}
         onClick={onClick}
         className={cn(
-          "group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4 backdrop-blur-md transition-all duration-300 hover:border-purple-500/40 hover:shadow-[0_8px_32px_rgba(31,35,70,0.08)] cursor-pointer shadow-sm",
+          "group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 backdrop-blur-xl transition-all duration-200 hover:border-amber-500/40 hover:shadow-lg cursor-pointer shadow-sm",
           className
         )}
         {...props}
       >
         {/* Subtle top inner highlight for depth */}
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(255,255,255,0.8)] dark:via-[rgba(255,255,255,0.1)] to-transparent opacity-50" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/25 to-transparent opacity-60" />
 
         {/* Top Header: Icon, Details, Badge */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             {/* Semantic Icon Container */}
-            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-input)] text-[var(--text-muted)] group-hover:text-[var(--color-brand-primary)] group-hover:border-[var(--border-color)] group-hover:bg-[rgba(124,58,237,0.05)] transition-colors duration-200">
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)] text-[var(--text-muted)] group-hover:text-amber-600 dark:group-hover:text-amber-400 group-hover:border-amber-500/35 group-hover:bg-amber-500/10 transition-colors duration-200">
               <FileAudio className="h-4 w-4" />
             </div>
             
             {/* Title & Date Column */}
             <div className="flex flex-col gap-0.5 min-w-0">
-              <h4 className="font-bold text-[13px] text-[var(--text-primary)] tracking-tight truncate group-hover:text-[var(--color-brand-primary)] transition-colors">
+              <h4 className="font-semibold text-sm text-[var(--text-primary)] tracking-tight truncate group-hover:text-[#9b2c2c] dark:group-hover:text-amber-300 transition-colors">
                 {title}
               </h4>
-              <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] font-medium">
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-medium">
                 {formattedDate && <span>{formattedDate}</span>}
                 {formattedDate && duration !== undefined && duration !== null && <span>•</span>}
-                {duration !== undefined && duration !== null && <span>{formattedDuration}</span>}
+                {duration !== undefined && duration !== null && <span className="font-mono text-amber-700 dark:text-amber-300/80">{formattedDuration}</span>}
               </div>
             </div>
           </div>
@@ -122,13 +122,13 @@ export const MeetingCard = React.forwardRef<HTMLDivElement, MeetingCardProps>(
             status.toLowerCase()
           ) && (
             <div className="mt-3 space-y-1">
-              <div className="flex justify-between text-[11px] font-semibold text-amber-500">
-                <span>Processing...</span>
-                <span>{progress || 10}%</span>
+              <div className="flex justify-between text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                <span>Processing AI Pipeline...</span>
+                <span className="font-mono">{progress || 10}%</span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-[var(--bg-input)] overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-[var(--bg-input)] overflow-hidden border border-amber-500/20">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#d97706] transition-all duration-500"
                   style={{ width: `${Math.max(progress || 10, 8)}%` }}
                 />
               </div>
@@ -136,17 +136,15 @@ export const MeetingCard = React.forwardRef<HTMLDivElement, MeetingCardProps>(
           )}
 
         {/* Bottom Metadata & Footer */}
-        <div className="mt-3 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-            <span>Transcript</span>
-            <span className="text-[var(--border-subtle)]">•</span>
-            <span>Summary</span>
-            <span className="text-[var(--border-subtle)]">•</span>
-            <span>Insights</span>
+        <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300/90 border border-amber-500/20 text-[10px] font-semibold">Transcript</span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300/90 border border-amber-500/20 text-[10px] font-semibold">Summary</span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-800 dark:text-amber-300/90 border border-amber-500/20 text-[10px] font-semibold">Insights</span>
           </div>
 
-          <div className="flex items-center gap-1 font-semibold text-[var(--color-brand-primary)] opacity-0 group-hover:opacity-100 transition-all duration-200 translate-x-0 group-hover:translate-x-0.5">
-            <span className="text-[11px]">View</span>
+          <div className="flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400 opacity-0 group-hover:opacity-100 transition-all duration-200 translate-x-0 group-hover:translate-x-0.5">
+            <span className="text-[11px]">View Details</span>
             <ChevronRight className="h-3.5 w-3.5" />
           </div>
         </div>

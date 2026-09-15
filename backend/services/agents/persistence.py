@@ -31,9 +31,9 @@ def persist_intelligence_result(db: Session, meeting_id: int, result: MeetingInt
         # 1. Persist Summary
         if result.summary:
             summary_text = (
-                result.summary.executive_brief
+                result.summary.detailed_summary
                 or result.summary.executive_summary
-                or result.summary.detailed_summary
+                or result.summary.executive_brief
             )
             if summary_text:
                 existing_summary = db.query(Summary).filter(Summary.meeting_id == meeting_id).first()

@@ -23,21 +23,21 @@ export default function DashboardHeader() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(124,58,237,0.08)] border border-[rgba(124,58,237,0.15)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-brand-primary)]">
-              <Sparkles className="h-3 w-3 text-[var(--color-brand-primary)]" />
-              Intelligence Hub
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+              <Sparkles className="h-3 w-3 text-amber-500" />
+              Executive Suite
             </span>
-            <span className="text-[11px] font-medium text-[var(--text-muted)] tracking-wide uppercase">• {todayFormatted}</span>
+            <span className="text-[11px] font-medium text-[var(--text-muted)] tracking-wide uppercase font-mono">• {todayFormatted}</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold font-serif text-[var(--text-primary)] tracking-tight">
             {greeting},{" "}
-            <span className="text-gradient-brand">
+            <span className="text-gradient-brand italic">
               {firstName}
             </span>{" "}
             👋
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Transform meeting recordings into structured transcripts, summaries, and action items.
+            Transform executive discussions and meeting recordings into high-fidelity intelligence.
           </p>
         </div>
       </div>

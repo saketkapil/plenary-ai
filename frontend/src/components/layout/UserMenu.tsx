@@ -33,9 +33,9 @@ export default function UserMenu() {
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.97 }}
         transition={{ duration: 0.15 }}
-        className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-[var(--bg-input)] border border-[var(--border-color)] hover:border-purple-500/40 hover:bg-purple-500/10 transition-colors cursor-pointer"
+        className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-[var(--bg-input)] border border-[var(--border-color)] hover:border-amber-500/40 hover:bg-amber-500/10 transition-colors cursor-pointer"
       >
-        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-sm">
+        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#9b2c2c] to-[#b45309] border border-amber-400/40 flex items-center justify-center text-amber-100 font-bold text-xs shadow-sm">
           {initial}
         </div>
         <span className="hidden sm:inline text-xs font-semibold text-[var(--text-primary)] max-w-[90px] truncate">
@@ -45,7 +45,7 @@ export default function UserMenu() {
           animate={{ rotate: isOpen ? 180 : 0 }}
           transition={{ duration: 0.2 }}
         >
-          <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <ChevronDown className="h-3.5 w-3.5 text-amber-400/70" />
         </motion.div>
       </motion.button>
 
@@ -56,7 +56,7 @@ export default function UserMenu() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 5 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-[var(--bg-modal)] border border-[var(--border-color)] p-2 shadow-2xl backdrop-blur-2xl z-50 divide-y divide-purple-500/10"
+            className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-[var(--bg-modal)] border border-amber-500/25 p-2 shadow-2xl shadow-red-950/40 backdrop-blur-2xl z-50 divide-y divide-amber-500/10"
           >
             {/* Header info */}
             <div className="px-3 py-2">
@@ -75,9 +75,9 @@ export default function UserMenu() {
                   setIsOpen(false);
                   router.push("/settings");
                 }}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-amber-200 hover:bg-amber-500/10 transition-colors text-left cursor-pointer"
               >
-                <Settings className="h-3.5 w-3.5 text-purple-400" />
+                <Settings className="h-3.5 w-3.5 text-amber-400" />
                 <span>Settings & Preferences</span>
               </button>
 
@@ -86,7 +86,7 @@ export default function UserMenu() {
                   setIsOpen(false);
                   logout();
                 }}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 transition-colors text-left cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Sign Out</span>

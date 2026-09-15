@@ -44,12 +44,12 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
         {/* Header with Title and View Switcher */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h3 className="font-bold text-base sm:text-lg text-[var(--text-primary)] flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-purple-400" />
+            <h3 className="font-bold font-serif text-base sm:text-lg text-[var(--text-primary)] flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-500" />
               Recent Meetings
             </h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Latest recordings and AI-generated insights across your workspace
+              Latest recordings and AI-generated intelligence across your workspace
             </p>
           </div>
 
@@ -68,7 +68,7 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
                 {viewMode === "grid" && (
                   <motion.div
                     layoutId="recent-viewmode-pill"
-                    className="absolute inset-0 rounded-md bg-purple-600 shadow-sm"
+                    className="absolute inset-0 rounded-md bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
                     transition={{ type: "spring", stiffness: 450, damping: 32 }}
                   />
                 )}
@@ -86,7 +86,7 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
                 {viewMode === "list" && (
                   <motion.div
                     layoutId="recent-viewmode-pill"
-                    className="absolute inset-0 rounded-md bg-purple-600 shadow-sm"
+                    className="absolute inset-0 rounded-md bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
                     transition={{ type: "spring", stiffness: 450, damping: 32 }}
                   />
                 )}
@@ -98,7 +98,7 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
               variant="ghost"
               size="sm"
               onClick={() => router.push("/meetings")}
-              className="gap-1 text-xs text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 font-semibold"
+              className="gap-1 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-500 hover:bg-amber-500/10 font-semibold"
             >
               <span>View All</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -172,11 +172,11 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
                       whileHover={{ x: 2 }}
                       transition={{ duration: 0.15 }}
                       onClick={() => router.push(`/meetings/${meeting.id}`)}
-                      className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-purple-500/5 cursor-pointer"
+                      className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-amber-500/5 cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <h4 className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-purple-400 transition-colors truncate">
+                          <h4 className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-amber-500 transition-colors truncate">
                             {meeting.title}
                           </h4>
                           <MeetingStatusBadge status={meeting.status} size="sm" />
@@ -186,7 +186,7 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-4 self-end sm:self-auto text-xs text-[var(--text-muted)]">
+                      <div className="flex items-center gap-4 self-end sm:self-auto text-xs text-[var(--text-muted)] font-mono">
                         <span>{formatDate(meeting.created_at)}</span>
 
                         {meeting.status?.toLowerCase() === "failed" ? (
@@ -204,7 +204,7 @@ export default function RecentMeetings({ meetings, onRetry, retryingId }: Recent
                             {retryingId === meeting.id ? "Retrying..." : "Retry"}
                           </Button>
                         ) : (
-                          <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-purple-400 group-hover:translate-x-0.5 transition-all" />
+                          <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
                         )}
                       </div>
                     </motion.div>

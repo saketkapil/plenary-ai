@@ -13,8 +13,11 @@ export interface TranscriptSegment {
 export interface SummaryItem {
   id: number;
   meeting_id: number;
-  summary_type: string;
-  content: string;
+  summary?: string;
+  content?: string;
+  summary_type?: string;
+  model_used?: string | null;
+  generated_at?: string;
   key_points?: string[] | string | null;
 }
 
@@ -106,6 +109,11 @@ export const meetingWorkspaceService = {
     } catch {
       return [];
     }
+  },
+
+  async updateActionItem(meetingId: number, actionItemId: number, payload: Partial<ActionItem>): Promise<ActionItem> {
+    const { data } = await api.patch<ActionItem>(`/meetings/${meetingId}/action-items/${actionItemId}`, payload);
+    return data;
   },
 
   async getDecisions(id: number): Promise<KeyDecision[]> {

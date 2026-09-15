@@ -291,7 +291,53 @@ class Settings:
 
     # --- Token Manager ---
     TOKEN_MANAGER_MODEL: str = os.getenv("TOKEN_MANAGER_MODEL", "gpt-4")
-    TOKEN_MAX_CONTEXT:   int = int(os.getenv("TOKEN_MAX_CONTEXT", "8000"))
+
+    # Global fallback token budget for transcript context per agent call.
+    # Each agent can also use its own per-agent budget below.
+    # Budget reasoning for openai/gpt-oss-120b (8,000 TPM on-demand tier):
+    #   system_prompt (~700 tokens) + context (~5,000 tokens) + completion (~1,200 tokens)
+    #   = ~6,900 tokens — safely under the 8,000 TPM cap.
+    # Keyword filtering typically delivers full semantic coverage at 60-70% of
+    # raw character volume, so 5,000 token context covers more ground than it
+    # seems when chunks are pre-filtered for relevance.
+    TOKEN_MAX_CONTEXT:   int = int(os.getenv("TOKEN_MAX_CONTEXT", "5000"))
+
+    # ── Per-agent transcript token budgets (tokens, NOT chars) ────────────────
+    # Each value is the max tokens of transcript context passed to that agent's
+    # LLM call. The system prompt + this + expected completion must stay ≤ 8,000.
+    # Summarizer gets the most context (broad pass); others are keyword-filtered
+    # so they can achieve full coverage with less raw text.
+    AGENT_TOKEN_BUDGET_SUMMARIZER:   int = int(os.getenv("AGENT_TOKEN_BUDGET_SUMMARIZER",   "4800"))
+    AGENT_TOKEN_BUDGET_ACTION_ITEM:  int = int(os.getenv("AGENT_TOKEN_BUDGET_ACTION_ITEM",  "5200"))
+    AGENT_TOKEN_BUDGET_DECISION:     int = int(os.getenv("AGENT_TOKEN_BUDGET_DECISION",     "5200"))
+    AGENT_TOKEN_BUDGET_RISK:         int = int(os.getenv("AGENT_TOKEN_BUDGET_RISK",         "5200"))
+    # QA uses vector retrieval so the global TOKEN_MAX_CONTEXT applies.
+    # Follow-up reads structured JSON outputs (no raw transcript), so no budget needed.
+
+    # ── Keyword hints for per-agent chunk filtering ───────────────────────────
+    # These are relevance-boost keywords: chunks containing these words are
+    # scored higher during pruning so they survive context budgeting.
+    # They are NOT strict filters — all chunks are still considered; these
+    # keywords only influence which chunks survive when pruning is needed.
+    AGENT_KEYWORDS_ACTION_ITEM: str = os.getenv(
+        "AGENT_KEYWORDS_ACTION_ITEM",
+        "will,shall,going to,need to,must,should,action,task,assign,owner,"
+        "deadline,by,follow up,follow-up,next step,complete,finish,deliver,"
+        "responsible,commitment,todo,to-do,ensure,please,can you,would you"
+    )
+    AGENT_KEYWORDS_DECISION: str = os.getenv(
+        "AGENT_KEYWORDS_DECISION",
+        "decided,agree,agreed,decision,approved,rejected,approved,conclusion,"
+        "confirmed,finalized,resolved,consensus,vote,voted,let's go with,"
+        "we will,we'll,official,settled,signed off,confirmed,outcome"
+    )
+    AGENT_KEYWORDS_RISK: str = os.getenv(
+        "AGENT_KEYWORDS_RISK",
+        "risk,blocked,blocker,blocking,issue,problem,concern,dependency,depends,"
+        "critical,urgent,ASAP,delay,delayed,miss,deadline,escalate,escalation,"
+        "fail,failure,stuck,waiting on,bottleneck,unresolved,unknown,unclear,"
+        "challenge,obstacle,constraint,caveat,worry,worried,uncertain"
+    )
     TOKEN_PRUNE_STRATEGY: str = os.getenv(
         "TOKEN_PRUNE_STRATEGY", "top-scored"
     )  # top-scored | sequential | balanced

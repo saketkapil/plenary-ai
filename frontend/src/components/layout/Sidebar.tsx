@@ -12,7 +12,7 @@ import { Meeting } from "@/types";
 import {
   LayoutDashboard,
   Video,
-  Search,
+  Info,
   Settings,
   LogOut,
   ChevronRight,
@@ -76,16 +76,16 @@ function SidebarCreateMeetingModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-purple-950/20"
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-red-950/40"
       >
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">Create New Meeting</h3>
+            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">Create New Meeting</h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">Initialize a meeting workspace</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-purple-500/10 transition-colors cursor-pointer"
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-amber-200 hover:bg-amber-500/10 transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -100,7 +100,7 @@ function SidebarCreateMeetingModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-              Meeting Title <span className="text-purple-400">*</span>
+              Meeting Title <span className="text-amber-400">*</span>
             </label>
             <Input
               id="sidebar-create-meeting-title"
@@ -110,7 +110,7 @@ function SidebarCreateMeetingModal({
               onChange={(e) => setTitle(e.target.value)}
               required
               autoFocus
-              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 text-[var(--text-primary)]"
             />
           </div>
 
@@ -124,7 +124,7 @@ function SidebarCreateMeetingModal({
               placeholder="Brief agenda or objective"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-purple-500 text-[var(--text-primary)]"
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 text-[var(--text-primary)]"
             />
           </div>
 
@@ -134,23 +134,23 @@ function SidebarCreateMeetingModal({
               variant="outline"
               onClick={onClose}
               disabled={isLoading}
-              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-purple-500/10 hover:text-[var(--text-primary)]"
+              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={isLoading}
-              className="flex-[2] bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold gap-2 shadow-lg shadow-purple-600/20"
+              className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] text-white font-semibold gap-2 shadow-lg shadow-red-950/40 border border-amber-500/35"
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
                   Creating...
                 </>
               ) : (
                 <>
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4 text-amber-200" />
                   Create Meeting
                 </>
               )}
@@ -184,7 +184,7 @@ export default function Sidebar() {
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/meetings", label: "Meetings", icon: Video },
-    { href: "/search", label: "Search & AI", icon: Search },
+    { href: "/about", label: "About Us", icon: Info },
     { href: "/settings", label: "Settings", icon: Settings },
     ...((user?.role === "admin" || user?.is_admin) ? [{ href: "/admin", label: "Admin", icon: Wrench }] : []),
   ];
@@ -216,20 +216,39 @@ export default function Sidebar() {
           <Link
             href="/dashboard"
             onClick={closeMobileNav}
-            className="flex items-center gap-2.5 text-decoration-none group"
+            className="flex items-center gap-3 text-decoration-none group"
           >
-            <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center p-1.5 shadow-md shadow-purple-500/20 group-hover:scale-105 transition-transform">
-              <Image src="/Logo.png" alt="Plenary" width={28} height={28} className="object-contain" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#9b2c2c] via-[#7f1d1d] to-[#b45309] border border-amber-500/40 flex items-center justify-center shadow-md shadow-red-950/40 group-hover:scale-105 group-hover:border-amber-400 transition-all duration-200">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="w-5 h-5 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)]"
+              >
+                <path
+                  d="M4 10V14M8 6V18M12 3V21M16 7V17M20 11V13"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="18" cy="5" r="1.5" fill="#fef3c7" />
+              </svg>
             </div>
-            <span className="font-extrabold text-base tracking-tight text-gradient-brand">
-              Plenary AI
-            </span>
+            <div className="flex flex-col">
+              <span className="font-serif font-bold text-base tracking-wide text-gradient-brand leading-none">
+                Plenary AI
+              </span>
+              <span className="text-[9px] uppercase tracking-[0.2em] text-amber-500/80 dark:text-amber-400/80 font-semibold mt-1 font-mono">
+                Executive Suite
+              </span>
+            </div>
           </Link>
 
           {/* Close button on mobile */}
           <button
             onClick={closeMobileNav}
-            className="md:hidden rounded-lg p-1 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="md:hidden rounded-lg p-1 text-stone-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -244,26 +263,30 @@ export default function Sidebar() {
             return (
               <motion.div
                 key={item.href}
-                whileHover={{ x: 2 }}
+                whileHover={{ x: 3 }}
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.15 }}
               >
                 <Link
                   href={item.href}
                   onClick={closeMobileNav}
-                  className={`nav-item relative ${isActive ? "active font-semibold text-[var(--color-brand-light)]" : ""}`}
+                  className={`nav-item relative transition-all duration-200 ${
+                    isActive
+                      ? "font-semibold text-amber-800 dark:text-amber-200"
+                      : "text-[var(--text-secondary)] hover:text-amber-900 dark:hover:text-amber-100 hover:bg-amber-500/5"
+                  }`}
                 >
                   {isActive && (
                     <motion.div
                       layoutId="sidebar-active-indicator"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[rgba(107,70,255,0.14)] border border-[rgba(107,70,255,0.28)] shadow-sm"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-gradient-to-r from-red-100/80 via-amber-50/50 to-transparent dark:from-red-900/30 dark:via-amber-900/20 dark:to-transparent border border-amber-500/30 dark:border-amber-500/35 shadow-[0_0_15px_rgba(217,119,6,0.12)]"
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-3 w-full">
-                    <Icon size={17} strokeWidth={isActive ? 2.2 : 1.8} />
+                    <Icon size={17} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? "text-amber-600 dark:text-amber-400" : "text-[var(--text-muted)] group-hover:text-amber-500"} />
                     <span className="flex-1">{item.label}</span>
-                    {isActive && <ChevronRight size={14} className="opacity-50" />}
+                    {isActive && <ChevronRight size={14} className="text-amber-600 dark:text-amber-400/80" />}
                   </span>
                 </Link>
               </motion.div>
@@ -271,47 +294,32 @@ export default function Sidebar() {
           })}
 
           {/* Divider */}
-          <div className="h-px bg-[var(--border-color)] my-2" />
+          <div className="h-px bg-gradient-to-r from-transparent via-[var(--border-color)] to-transparent my-2" />
 
-          {/* Create Meeting Quick Button */}
+          {/* Create Meeting Quick Button (Elegant Luxury Shimmer Gradient) */}
           <motion.button
             whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
+            whileTap={{ scale: 0.97 }}
             transition={{ duration: 0.15 }}
             onClick={() => setShowCreateModal(true)}
-            className="my-1 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 py-2.5 px-3 font-semibold text-xs text-white shadow-md shadow-purple-600/25 transition-shadow hover:shadow-purple-600/40 cursor-pointer"
+            className="my-1.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] py-2.5 px-3 font-semibold text-xs text-white shadow-md shadow-red-950/40 hover:shadow-amber-500/20 border border-amber-500/35 transition-all cursor-pointer"
           >
-            <Plus size={15} />
-            <span>Create Meeting</span>
+            <Plus size={15} className="text-amber-200" />
+            <span className="tracking-wide">Create Meeting</span>
           </motion.button>
-
-          {/* Upload Meeting Action */}
-          <motion.div
-            whileHover={{ x: 2 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ duration: 0.15 }}
-          >
-            <button
-              onClick={() => {
-                closeMobileNav();
-                router.push("/meetings?upload=true");
-              }}
-              className="nav-item w-full text-left"
-            >
-              <Upload size={17} />
-              <span className="flex-1">Upload Meeting</span>
-            </button>
-          </motion.div>
 
           {/* User Profile Mini Badge docked at bottom */}
           <div className="mt-auto pt-3 border-t border-[var(--border-color)]">
-            <div className="p-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center font-bold text-xs text-white flex-shrink-0 shadow-sm">
-                  {user?.full_name?.charAt(0)?.toUpperCase() || "U"}
+            <div className="p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-amber-500/35 hover:bg-[var(--bg-card-hover)] transition-all flex items-center justify-between gap-2.5 group">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="relative">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#9b2c2c] to-[#b45309] border border-amber-400/40 flex items-center justify-center font-bold text-xs text-amber-100 flex-shrink-0 shadow-sm">
+                    {user?.full_name?.charAt(0)?.toUpperCase() || "U"}
+                  </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[var(--bg-sidebar)] shadow-xs" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                  <p className="text-xs font-semibold text-[var(--text-primary)] truncate group-hover:text-amber-200 transition-colors">
                     {user?.full_name || "Plenary User"}
                   </p>
                   <p className="text-[10px] text-[var(--text-muted)] truncate">
@@ -325,7 +333,7 @@ export default function Sidebar() {
                   logout();
                 }}
                 title="Sign Out"
-                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-500/10 transition-colors flex-shrink-0 cursor-pointer"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex-shrink-0 cursor-pointer"
               >
                 <LogOut size={15} />
               </button>

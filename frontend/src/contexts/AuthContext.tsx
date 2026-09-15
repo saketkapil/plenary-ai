@@ -29,6 +29,8 @@ interface AuthContextType {
   register: (data: UserCreate) => Promise<void>;
   logout: () => void;
   showToast: (message: string, type?: ToastType) => void;
+  refreshUser: () => Promise<void>;
+  updateUser: (updated: Partial<User>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -45,6 +47,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hideToast = useCallback(() => {
     setToast(null);
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const res = await api.get<User>("/me");
+      setUser(res.data);
+      sessionStorage.setItem("planery_user", JSON.stringify(res.data));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const updateUser = useCallback((updated: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return null;
+      const next = { ...prev, ...updated };
+      sessionStorage.setItem("planery_user", JSON.stringify(next));
+      return next;
+    });
   }, []);
 
   // On mount — restore session from cookies & sessionStorage
@@ -133,6 +154,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         register,
         logout,
         showToast,
+        refreshUser,
+        updateUser,
       }}
     >
       {children}

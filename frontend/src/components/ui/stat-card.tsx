@@ -57,9 +57,9 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
         whileHover={{ y: -4, scale: 1.01, transition: { duration: 0.2 } }}
         transition={{ duration: 0.3 }}
         className={cn(
-          "group relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-3.5 sm:p-4 backdrop-blur-md transition-all duration-300 shadow-sm",
+          "group relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 backdrop-blur-xl transition-all duration-200 shadow-sm hover:border-amber-500/35 hover:shadow-md",
           variant === "glow" &&
-            "hover:border-purple-500/40 hover:shadow-[0_8px_32px_rgba(31,35,70,0.08)]",
+            "hover:border-amber-500/40 hover:shadow-[0_12px_36px_rgba(180,83,9,0.15)]",
           variant === "glass" &&
             "bg-[var(--glass-bg)] border-[var(--glass-border)]",
           variant === "gradient" &&
@@ -69,21 +69,21 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
         {...props}
       >
         {/* Subtle top inner highlight for depth */}
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(255,255,255,0.8)] dark:via-[rgba(255,255,255,0.1)] to-transparent opacity-50" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/25 to-transparent opacity-60" />
 
         {/* Header row: Title & Icon */}
         <div className="flex items-center justify-between gap-2.5">
-          <span className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider">{title}</span>
+          <span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">{title}</span>
           {icon && (
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] text-[var(--text-muted)] group-hover:text-[var(--text-primary)] group-hover:border-[var(--text-muted)] group-hover:scale-105 transition-all duration-200 flex-shrink-0">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)] text-amber-400/90 group-hover:text-amber-300 group-hover:border-amber-500/40 group-hover:scale-105 transition-all duration-200 flex-shrink-0">
               {icon}
             </div>
           )}
         </div>
 
         {/* Value row */}
-        <div className="mt-1.5 flex items-baseline gap-1">
-          <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+        <div className="mt-2 flex items-baseline gap-1">
+          <div className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] group-hover:text-[#9b2c2c] dark:group-hover:text-amber-300 transition-colors">
             {animated && isNumeric ? (
               <NumberTicker
                 value={value as number}
@@ -142,7 +142,7 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
               return (
                 <div
                   key={idx}
-                  className="flex-1 rounded-sm bg-purple-500/30 group-hover:bg-purple-500/50 transition-colors"
+                  className="flex-1 rounded-sm bg-amber-500/30 group-hover:bg-amber-500/50 transition-colors"
                   style={{ height: `${heightPct}%` }}
                 />
               );

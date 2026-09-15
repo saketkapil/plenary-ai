@@ -55,11 +55,11 @@ const variantStyles: Record<
     progress: "bg-emerald-500",
   },
   info: {
-    border: "border-purple-500/30",
-    bg: "bg-slate-900/95 dark:bg-purple-950/40",
-    accent: "text-purple-400",
-    icon: <Info className="h-5 w-5 text-purple-400 flex-shrink-0" />,
-    progress: "bg-purple-500",
+    border: "border-amber-500/30",
+    bg: "bg-stone-900/95 dark:bg-stone-950/95",
+    accent: "text-amber-400",
+    icon: <Info className="h-5 w-5 text-amber-400 flex-shrink-0" />,
+    progress: "bg-amber-500",
   },
 };
 

@@ -29,9 +29,9 @@ export default function ProcessingProgress({ processingMeetings }: ProcessingPro
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>
             <div>
-              <h3 className="font-bold text-[var(--text-primary)] text-sm sm:text-base flex items-center gap-2">
+              <h3 className="font-bold font-serif text-[var(--text-primary)] text-sm sm:text-base flex items-center gap-2">
                 Active Processing Pipeline
-                <span className="inline-flex items-center justify-center rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-400">
+                <span className="inline-flex items-center justify-center rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-mono font-bold text-amber-500">
                   {processingMeetings.length}
                 </span>
               </h3>

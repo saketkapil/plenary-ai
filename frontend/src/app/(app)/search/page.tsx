@@ -90,12 +90,12 @@ function SearchInner() {
       <BlurFade delay={0.02} inView={false}>
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 px-2.5 py-0.5 text-xs font-semibold text-purple-400">
-              <Sparkles className="h-3 w-3 text-purple-400" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+              <Sparkles className="h-3 w-3 text-amber-500" />
               Semantic Search
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold font-serif text-[var(--text-primary)] tracking-tight">
             Search Workspace Intelligence
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
@@ -108,7 +108,7 @@ function SearchInner() {
       <BlurFade delay={0.05} inView={false}>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="relative group">
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--text-muted)] group-focus-within:text-purple-400 transition-colors">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-[var(--text-muted)] group-focus-within:text-amber-500 transition-colors">
               <Search className="h-5 w-5" />
             </div>
             <Input
@@ -118,14 +118,14 @@ function SearchInner() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               autoFocus
-              className="h-12 sm:h-14 rounded-2xl pl-12 pr-28 text-sm sm:text-base border-[var(--border-color)] bg-[var(--bg-card)] focus:border-purple-500 focus:shadow-[0_0_30px_rgba(107,70,255,0.2)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all shadow-sm"
+              className="h-12 sm:h-14 rounded-2xl pl-12 pr-28 text-sm sm:text-base border-[var(--border-color)] bg-[var(--bg-card)] focus:border-amber-500 focus:shadow-[0_0_30px_rgba(217,119,6,0.15)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all shadow-sm"
             />
             <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
-                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -134,9 +134,9 @@ function SearchInner() {
                 type="submit"
                 disabled={!query.trim() || isLoading}
                 size="sm"
-                className="bg-purple-600 hover:bg-purple-500 text-white font-semibold h-8 sm:h-9 px-3 sm:px-4 rounded-xl"
+                className="bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold h-8 sm:h-9 px-3 sm:px-4 rounded-xl shadow-md shadow-red-950/30 cursor-pointer active:scale-[0.98]"
               >
-                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Search"}
+                {isLoading ? <Loader2 className="h-4 w-4 animate-spin text-amber-200" /> : "Search"}
               </Button>
             </div>
           </div>
@@ -152,7 +152,7 @@ function SearchInner() {
                 whileTap={{ scale: 0.96 }}
                 transition={{ duration: 0.15 }}
                 onClick={() => handleSuggestionClick(suggestion)}
-                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1 text-xs text-[var(--text-secondary)] hover:border-purple-500/40 hover:bg-purple-500/10 hover:text-purple-400 whitespace-nowrap transition-colors shadow-sm cursor-pointer"
+                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1 text-xs text-[var(--text-secondary)] hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-500 whitespace-nowrap transition-colors shadow-sm cursor-pointer"
               >
                 {suggestion}
               </motion.button>
@@ -204,15 +204,15 @@ function SearchInner() {
                   whileHover={{ y: -2 }}
                   transition={{ duration: 0.15 }}
                   onClick={() => router.push(`/meetings/${meeting.id}`)}
-                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 transition-all hover:border-purple-500/40 hover:bg-purple-500/5 cursor-pointer shadow-sm"
+                  className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 transition-all hover:border-amber-500/40 hover:bg-amber-500/5 cursor-pointer shadow-sm"
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-purple-500/20 bg-purple-500/10 text-purple-400 group-hover:border-purple-500/30 group-hover:scale-105 transition-all flex-shrink-0 mt-0.5 sm:mt-0">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-500 group-hover:border-amber-500/30 group-hover:scale-105 transition-all flex-shrink-0 mt-0.5 sm:mt-0">
                       <FileAudio className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-sm sm:text-base text-[var(--text-primary)] group-hover:text-purple-400 transition-colors truncate">
+                        <h3 className="font-bold text-sm sm:text-base text-[var(--text-primary)] group-hover:text-amber-500 transition-colors truncate">
                           {meeting.title}
                         </h3>
                         <MeetingStatusBadge status={meeting.status} size="sm" />
@@ -222,7 +222,7 @@ function SearchInner() {
                           {meeting.description}
                         </p>
                       )}
-                      <div className="flex items-center gap-3 text-xs text-[var(--text-muted)] mt-2">
+                      <div className="flex items-center gap-3 text-xs text-[var(--text-muted)] mt-2 font-mono">
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
                           {new Date(meeting.created_at).toLocaleDateString("en-US", {
@@ -235,7 +235,7 @@ function SearchInner() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 self-end sm:self-auto text-xs font-semibold text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 self-end sm:self-auto text-xs font-semibold text-amber-500 opacity-0 group-hover:opacity-100 transition-opacity">
                     <span>Open Workspace</span>
                     <ChevronRight className="h-4 w-4" />
                   </div>
