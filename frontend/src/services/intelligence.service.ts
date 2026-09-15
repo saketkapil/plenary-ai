@@ -12,6 +12,7 @@
  */
 
 import axios, { AxiosInstance, AxiosError } from "axios";
+import { API_BASE } from "@/lib/api";
 import type {
     MeetingIntelligenceResult,
     MeetingPipelineResult,
@@ -21,8 +22,9 @@ import type {
 // Configuration
 // ---------------------------------------------------------------------------
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE_URL = API_BASE;
 const REQUEST_TIMEOUT_MS = 30000;
+
 
 // ---------------------------------------------------------------------------
 // Axios instance

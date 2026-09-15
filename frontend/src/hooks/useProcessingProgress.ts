@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { API_BASE } from "@/lib/api";
 
 export interface ProgressEventData {
   event: string;
@@ -19,11 +20,11 @@ export function useProcessingProgress(meetingId: number | null) {
     if (!meetingId || !token) return;
 
     // Build WebSocket URL
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const host = process.env.NEXT_PUBLIC_API_URL
-      ? process.env.NEXT_PUBLIC_API_URL.replace(/^https?:\/\//, "")
-      : "localhost:8000";
+    const isHttps = API_BASE.startsWith("https:") || (typeof window !== "undefined" && window.location.protocol === "https:");
+    const protocol = isHttps ? "wss:" : "ws:";
+    const host = API_BASE.replace(/^https?:\/\//, "");
     const wsUrl = `${protocol}//${host}/ws/meetings/${meetingId}?token=${token}`;
+
 
     try {
       const socket = new WebSocket(wsUrl);

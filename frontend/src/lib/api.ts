@@ -1,13 +1,39 @@
 import axios from "axios";
+import { getCookie, deleteCookie } from "@/lib/cookies";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const getApiBaseUrl = (): string => {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (
+    envUrl &&
+    !envUrl.includes("your-render-backend-url") &&
+    !envUrl.includes("api.example.com")
+  ) {
+    return envUrl.replace(/\/$/, "");
+  }
+
+  // When deployed in browser on production (e.g. plenary-ai.vercel.app), default to production Render backend
+  if (typeof window !== "undefined") {
+    const hostname = window.location.hostname;
+    if (hostname !== "localhost" && hostname !== "127.0.0.1") {
+      return "https://plenary-ai.onrender.com";
+    }
+  }
+
+  // Server-side production fallback
+  if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_API_URL) {
+    return "https://plenary-ai.onrender.com";
+  }
+
+  return "http://localhost:8000";
+};
+
+export const API_BASE = getApiBaseUrl();
 
 export const api = axios.create({
   baseURL: API_BASE,
   headers: { "Content-Type": "application/json" },
 });
 
-import { getCookie, deleteCookie } from "@/lib/cookies";
 
 // ── Request Interceptor: inject JWT ─────────────────────────────────────────
 api.interceptors.request.use((config) => {
