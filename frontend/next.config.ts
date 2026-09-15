@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
+
   // Allow images from localhost backend and external sources
   images: {
     remotePatterns: [

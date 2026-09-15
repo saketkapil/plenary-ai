@@ -6,22 +6,25 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import { api, getErrorMessage } from "@/lib/api";
 import { Meeting } from "@/types";
 import {
   LayoutDashboard,
   Video,
-  Search,
+  Info,
   Settings,
   LogOut,
   ChevronRight,
   Plus,
-  User,
   X,
   Loader2,
   Upload,
   Wrench,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { motion, AnimatePresence } from "motion/react";
 
 // ── Modal Component for Sidebar Create Meeting ─────────────────────────────────
 function SidebarCreateMeetingModal({
@@ -58,164 +61,104 @@ function SidebarCreateMeetingModal({
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.75)",
-        backdropFilter: "blur(8px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 200,
-        padding: "1rem",
-      }}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isLoading) onClose();
       }}
     >
-      <div
-        className="animate-fade-up"
-        style={{
-          background: "rgba(20, 14, 40, 0.98)",
-          border: "1px solid rgba(107,70,255,0.25)",
-          borderRadius: "20px",
-          padding: "2rem",
-          width: "100%",
-          maxWidth: "440px",
-          boxShadow: "0 20px 80px rgba(0,0,0,0.6), 0 0 60px rgba(107,70,255,0.15)",
-        }}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 8 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-red-950/40"
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.5rem" }}>
+        <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 700, fontSize: "1.15rem", color: "var(--text-primary)", margin: 0 }}>
-              Create Meeting
-            </h3>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.8rem", margin: "0.25rem 0 0" }}>
-              Create a new meeting room or recording session
-            </p>
+            <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">Create New Meeting</h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">Initialize a meeting workspace</p>
           </div>
           <button
             onClick={onClose}
-            style={{
-              background: "rgba(255,255,255,0.06)",
-              border: "none",
-              borderRadius: "8px",
-              width: "32px",
-              height: "32px",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "var(--text-muted)",
-            }}
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-amber-200 hover:bg-amber-500/10 transition-colors cursor-pointer"
           >
-            <X size={16} />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {error && (
-          <div style={{ background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.25)", borderRadius: "10px", padding: "0.65rem 1rem", color: "#FCA5A5", fontSize: "0.82rem", marginBottom: "1rem" }}>
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label style={{ color: "var(--text-secondary)", fontSize: "0.8rem", fontWeight: 500, marginBottom: "0.4rem", display: "block" }}>
-              Meeting title *
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Meeting Title <span className="text-amber-400">*</span>
             </label>
-            <input
+            <Input
               id="sidebar-create-meeting-title"
               type="text"
-              placeholder="e.g. Weekly Sync"
+              placeholder="e.g. Weekly Strategy Sync"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
               autoFocus
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(107,70,255,0.2)",
-                borderRadius: "10px",
-                padding: "0.75rem 1rem",
-                color: "var(--text-primary)",
-                fontSize: "0.9rem",
-                outline: "none",
-              }}
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 text-[var(--text-primary)]"
             />
           </div>
 
           <div>
-            <label style={{ color: "var(--text-secondary)", fontSize: "0.8rem", fontWeight: 500, marginBottom: "0.4rem", display: "block" }}>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
               Description (optional)
             </label>
-            <textarea
+            <Input
               id="sidebar-create-meeting-desc"
-              placeholder="Brief summary or agenda…"
+              type="text"
+              placeholder="Brief agenda or objective"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-              style={{
-                width: "100%",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(107,70,255,0.2)",
-                borderRadius: "10px",
-                padding: "0.75rem 1rem",
-                color: "var(--text-primary)",
-                fontSize: "0.9rem",
-                outline: "none",
-                resize: "vertical",
-              }}
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 text-[var(--text-primary)]"
             />
           </div>
 
-          <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.25rem" }}>
-            <button
+          <div className="flex items-center gap-3 pt-2">
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
-              style={{
-                flex: 1,
-                padding: "0.75rem",
-                borderRadius: "10px",
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                color: "var(--text-secondary)",
-                fontWeight: 500,
-                cursor: "pointer",
-                fontSize: "0.9rem",
-              }}
+              disabled={isLoading}
+              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={isLoading}
-              style={{
-                flex: 2,
-                padding: "0.75rem",
-                borderRadius: "10px",
-                background: "linear-gradient(135deg, #6B46FF, #9333EA)",
-                border: "none",
-                color: "white",
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontWeight: 600,
-                cursor: isLoading ? "not-allowed" : "pointer",
-                fontSize: "0.9rem",
-                opacity: isLoading ? 0.7 : 1,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "0.5rem",
-              }}
+              className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] text-white font-semibold gap-2 shadow-lg shadow-red-950/40 border border-amber-500/35"
             >
-              {isLoading ? <Loader2 size={15} style={{ animation: "spin 0.8s linear infinite" }} /> : <Plus size={15} />}
-              {isLoading ? "Creating…" : "Create Meeting"}
-            </button>
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 text-amber-200" />
+                  Create Meeting
+                </>
+              )}
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -224,236 +167,190 @@ export default function Sidebar() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user, logout } = useAuth();
+  const { isMobileNavOpen, setIsMobileNavOpen } = useTheme();
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   const handleCreated = (meeting: Meeting) => {
     queryClient.invalidateQueries({ queryKey: ["meetings"] });
     setShowCreateModal(false);
+    setIsMobileNavOpen(false);
     router.push(`/meetings/${meeting.id}`);
   };
 
+  const closeMobileNav = () => {
+    setIsMobileNavOpen(false);
+  };
+
+  const navItems = [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/meetings", label: "Meetings", icon: Video },
+    { href: "/about", label: "About Us", icon: Info },
+    { href: "/settings", label: "Settings", icon: Settings },
+    ...((user?.role === "admin" || user?.is_admin) ? [{ href: "/admin", label: "Admin", icon: Wrench }] : []),
+  ];
+
   return (
     <>
-      <aside
-        style={{
-          width: "240px",
-          minHeight: "100vh",
-          background: "var(--bg-sidebar)",
-          borderRight: "1px solid var(--border-color)",
-          display: "flex",
-          flexDirection: "column",
-          padding: "0",
-          position: "fixed",
-          left: 0,
-          top: 0,
-          bottom: 0,
-          backdropFilter: "blur(20px)",
-          zIndex: 50,
-          transition: "background 250ms ease, border-color 250ms ease",
-        }}
-      >
-        {/* ── Logo Header ─────────────────────────────────────────────── */}
-        <div
-          style={{
-            padding: "1.25rem 1.25rem 1rem",
-            borderBottom: "1px solid rgba(107, 70, 255, 0.08)",
-          }}
-        >
-          <Link href="/dashboard" style={{ display: "flex", alignItems: "center", gap: "0.75rem", textDecoration: "none" }}>
-            <div
-              style={{
-                width: "40px",
-                height: "40px",
-                borderRadius: "12px",
-                background: "rgba(107,70,255,0.18)",
-                border: "1px solid rgba(107,70,255,0.3)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                boxShadow: "0 4px 12px rgba(107,70,255,0.2)",
-              }}
-            >
-              <Image src="/Logo.png" alt="Planery" width={30} height={30} style={{ objectFit: "contain" }} />
-            </div>
-            <span
-              style={{
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontWeight: 700,
-                fontSize: "1.15rem",
-                background: "linear-gradient(135deg, #A78BFA, #C4B5FD)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Plenary
-            </span>
-          </Link>
-        </div>
+      {/* Mobile Backdrop Overlay */}
+      <AnimatePresence>
+        {isMobileNavOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={closeMobileNav}
+            className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+          />
+        )}
+      </AnimatePresence>
 
-        {/* ── Navigation List ──────────────────────────────────────────── */}
-        <nav style={{ flex: 1, padding: "1rem 0.75rem", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          {/* Dashboard Item */}
+      {/* Main Sidebar Aside (Fixed on desktop, drawer on mobile) */}
+      <aside
+        className={`fixed left-0 top-0 bottom-0 z-50 w-[240px] min-h-screen bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] backdrop-blur-2xl flex flex-col transition-all duration-300 ${
+          isMobileNavOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full md:translate-x-0"
+        }`}
+      >
+        {/* Logo Header */}
+        <div className="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
           <Link
             href="/dashboard"
-            className={`nav-item ${pathname === "/dashboard" ? "active" : ""}`}
+            onClick={closeMobileNav}
+            className="flex items-center gap-3 text-decoration-none group"
           >
-            <LayoutDashboard size={17} strokeWidth={pathname === "/dashboard" ? 2.2 : 1.8} />
-            <span style={{ flex: 1 }}>Dashboard</span>
-            {pathname === "/dashboard" && <ChevronRight size={14} style={{ opacity: 0.5 }} />}
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#9b2c2c] via-[#7f1d1d] to-[#b45309] border border-amber-500/40 flex items-center justify-center shadow-md shadow-red-950/40 group-hover:scale-105 group-hover:border-amber-400 transition-all duration-200">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="w-5 h-5 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)]"
+              >
+                <path
+                  d="M4 10V14M8 6V18M12 3V21M16 7V17M20 11V13"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="18" cy="5" r="1.5" fill="#fef3c7" />
+              </svg>
+            </div>
+            <div className="flex flex-col">
+              <span className="font-serif font-bold text-base tracking-wide text-gradient-brand leading-none">
+                Plenary AI
+              </span>
+              <span className="text-[9px] uppercase tracking-[0.2em] text-amber-500/80 dark:text-amber-400/80 font-semibold mt-1 font-mono">
+                Executive Suite
+              </span>
+            </div>
           </Link>
 
-          {/* 5b. Create Meeting purple pill button JUST BEFORE Meetings */}
+          {/* Close button on mobile */}
           <button
-            onClick={() => setShowCreateModal(true)}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0.5rem",
-              padding: "0.65rem 1rem",
-              margin: "0.35rem 0",
-              background: "linear-gradient(135deg, #6B46FF 0%, #9333EA 100%)",
-              border: "none",
-              borderRadius: "12px",
-              color: "white",
-              fontFamily: "'Plus Jakarta Sans', sans-serif",
-              fontWeight: 600,
-              fontSize: "0.85rem",
-              cursor: "pointer",
-              boxShadow: "0 4px 16px rgba(107,70,255,0.35)",
-              transition: "all 200ms ease",
-              width: "100%",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = "translateY(-1px)";
-              (e.currentTarget as HTMLButtonElement).style.boxShadow = "0 6px 20px rgba(107,70,255,0.5)";
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = "";
-              (e.currentTarget as HTMLButtonElement).style.boxShadow = "0 4px 16px rgba(107,70,255,0.35)";
-            }}
+            onClick={closeMobileNav}
+            className="md:hidden rounded-lg p-1 text-stone-400 hover:text-white transition-colors cursor-pointer"
           >
-            <Plus size={16} />
-            <span>Create meeting</span>
+            <X className="h-5 w-5" />
           </button>
+        </div>
 
-          {/* Meetings Item */}
-          <Link
-            href="/meetings"
-            className={`nav-item ${pathname === "/meetings" ? "active" : ""}`}
-          >
-            <Video size={17} strokeWidth={pathname === "/meetings" ? 2.2 : 1.8} />
-            <span style={{ flex: 1 }}>Meetings</span>
-            {pathname === "/meetings" && <ChevronRight size={14} style={{ opacity: 0.5 }} />}
-          </Link>
+        {/* Navigation List */}
+        <nav className="flex-1 p-3 flex flex-col gap-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const isActive = pathname === item.href;
+            const Icon = item.icon;
 
-          {/* Upload Meeting Item */}
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="nav-item"
-            style={{ width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer" }}
-          >
-            <Upload size={17} />
-            <span style={{ flex: 1 }}>Upload Meeting</span>
-          </button>
-
-          {/* Search Item */}
-          <Link
-            href="/search"
-            className={`nav-item ${pathname === "/search" ? "active" : ""}`}
-          >
-            <Search size={17} strokeWidth={pathname === "/search" ? 2.2 : 1.8} />
-            <span style={{ flex: 1 }}>Search</span>
-            {pathname === "/search" && <ChevronRight size={14} style={{ opacity: 0.5 }} />}
-          </Link>
-
-          {/* Admin Item (shown for admins only) */}
-          {(user?.role === "admin" || user?.is_admin) && (
-            <Link
-              href="/admin"
-              className={`nav-item ${pathname === "/admin" ? "active" : ""}`}
-            >
-              <Wrench size={17} strokeWidth={pathname === "/admin" ? 2.2 : 1.8} />
-              <span style={{ flex: 1 }}>Admin</span>
-              {pathname === "/admin" && <ChevronRight size={14} style={{ opacity: 0.5 }} />}
-            </Link>
-          )}
+            return (
+              <motion.div
+                key={item.href}
+                whileHover={{ x: 3 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.15 }}
+              >
+                <Link
+                  href={item.href}
+                  onClick={closeMobileNav}
+                  className={`nav-item relative transition-all duration-200 ${
+                    isActive
+                      ? "font-semibold text-amber-800 dark:text-amber-200"
+                      : "text-[var(--text-secondary)] hover:text-amber-900 dark:hover:text-amber-100 hover:bg-amber-500/5"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.div
+                      layoutId="sidebar-active-indicator"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-gradient-to-r from-red-100/80 via-amber-50/50 to-transparent dark:from-red-900/30 dark:via-amber-900/20 dark:to-transparent border border-amber-500/30 dark:border-amber-500/35 shadow-[0_0_15px_rgba(217,119,6,0.12)]"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-3 w-full">
+                    <Icon size={17} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? "text-amber-600 dark:text-amber-400" : "text-[var(--text-muted)] group-hover:text-amber-500"} />
+                    <span className="flex-1">{item.label}</span>
+                    {isActive && <ChevronRight size={14} className="text-amber-600 dark:text-amber-400/80" />}
+                  </span>
+                </Link>
+              </motion.div>
+            );
+          })}
 
           {/* Divider */}
-          <div style={{ height: "1px", background: "rgba(107, 70, 255, 0.1)", margin: "0.5rem 0.25rem" }} />
+          <div className="h-px bg-gradient-to-r from-transparent via-[var(--border-color)] to-transparent my-2" />
 
-          {/* 5d. Profile section relocated below Search, above Settings */}
-          <div
-            style={{
-              padding: "0.6rem 0.75rem",
-              borderRadius: "12px",
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(107,70,255,0.12)",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.65rem",
-              marginBottom: "0.25rem",
-            }}
+          {/* Create Meeting Quick Button (Elegant Luxury Shimmer Gradient) */}
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ duration: 0.15 }}
+            onClick={() => setShowCreateModal(true)}
+            className="my-1.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] py-2.5 px-3 font-semibold text-xs text-white shadow-md shadow-red-950/40 hover:shadow-amber-500/20 border border-amber-500/35 transition-all cursor-pointer"
           >
-            <div
-              style={{
-                width: "32px",
-                height: "32px",
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #6B46FF, #9333EA)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontWeight: 700,
-                fontSize: "0.8rem",
-                color: "white",
-              }}
-            >
-              {user?.full_name?.charAt(0)?.toUpperCase() || "U"}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ color: "var(--text-primary)", fontSize: "0.8rem", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", margin: 0 }}>
-                {user?.full_name || "User"}
-              </p>
-              <p style={{ color: "var(--text-muted)", fontSize: "0.7rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", margin: 0 }}>
-                {user?.email}
-              </p>
+            <Plus size={15} className="text-amber-200" />
+            <span className="tracking-wide">Create Meeting</span>
+          </motion.button>
+
+          {/* User Profile Mini Badge docked at bottom */}
+          <div className="mt-auto pt-3 border-t border-[var(--border-color)]">
+            <div className="p-2.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-amber-500/35 hover:bg-[var(--bg-card-hover)] transition-all flex items-center justify-between gap-2.5 group">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="relative">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#9b2c2c] to-[#b45309] border border-amber-400/40 flex items-center justify-center font-bold text-xs text-amber-100 flex-shrink-0 shadow-sm">
+                    {user?.full_name?.charAt(0)?.toUpperCase() || "U"}
+                  </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[var(--bg-sidebar)] shadow-xs" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[var(--text-primary)] truncate group-hover:text-amber-200 transition-colors">
+                    {user?.full_name || "Plenary User"}
+                  </p>
+                  <p className="text-[10px] text-[var(--text-muted)] truncate">
+                    {user?.email}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  closeMobileNav();
+                  logout();
+                }}
+                title="Sign Out"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex-shrink-0 cursor-pointer"
+              >
+                <LogOut size={15} />
+              </button>
             </div>
           </div>
-
-          {/* 5e. Sign out button directly below Profile */}
-          <button
-            onClick={logout}
-            className="nav-item"
-            style={{ color: "rgba(248, 113, 113, 0.85)", marginBottom: "0.25rem" }}
-          >
-            <LogOut size={16} />
-            <span>Sign out</span>
-          </button>
-
-          {/* Settings Item */}
-          <Link
-            href="/settings"
-            className={`nav-item ${pathname === "/settings" ? "active" : ""}`}
-          >
-            <Settings size={17} strokeWidth={pathname === "/settings" ? 2.2 : 1.8} />
-            <span style={{ flex: 1 }}>Settings</span>
-            {pathname === "/settings" && <ChevronRight size={14} style={{ opacity: 0.5 }} />}
-          </Link>
         </nav>
       </aside>
 
-      {/* Modal render */}
-      {showCreateModal && (
-        <SidebarCreateMeetingModal
-          onClose={() => setShowCreateModal(false)}
-          onCreated={handleCreated}
-        />
-      )}
+      {/* Modal */}
+      <AnimatePresence>
+        {showCreateModal && (
+          <SidebarCreateMeetingModal
+            onClose={() => setShowCreateModal(false)}
+            onCreated={handleCreated}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database.database import get_db, db_execute, db_commit, db_refresh
 from backend.models.user import User
-from backend.schemas.user import UserCreate, UserLogin, UserResponse
+from backend.schemas.user import UserCreate, UserLogin, UserResponse, UserUpdate
 from backend.utils.security import hash_password, verify_password
 from backend.auth.jwt_handler import create_access_token
 from backend.auth.dependencies import get_current_user
@@ -59,5 +59,29 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
 @router.get("/me", response_model=UserResponse)
 @router.get("/auth/me", response_model=UserResponse)
 async def read_current_user(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+@router.patch("/auth/me", response_model=UserResponse)
+async def update_current_user(
+    update_data: UserUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update current user profile (full name, email)."""
+    if update_data.full_name is not None:
+        current_user.full_name = update_data.full_name.strip()
+    if update_data.email is not None and update_data.email != current_user.email:
+        # Check if email is already taken
+        result = await db_execute(db, select(User).filter(User.email == update_data.email))
+        existing_user = result.scalars().first()
+        if existing_user and existing_user.id != current_user.id:
+            raise HTTPException(status_code=400, detail="Email already in use by another account")
+        current_user.email = update_data.email
+
+    db.add(current_user)
+    await db_commit(db)
+    await db_refresh(db, current_user)
     return current_user
 

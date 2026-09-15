@@ -297,6 +297,13 @@ def run_meeting_intelligence(
     # ── 9. Save new outputs to cache (Tier 2 + Phase 6 Redis) ────────
     _cache_new_outputs(db, meeting_id, result, caps_to_run)
 
+    # Persist outputs to primary DB tables (Summary, ActionItem, KeyDecision)
+    try:
+        from backend.services.agents.persistence import persist_intelligence_result
+        persist_intelligence_result(db, meeting_id, result)
+    except Exception as exc:
+        logger.warning("Could not persist intelligence result to DB tables: %s", exc)
+
     # Phase 6: also write new outputs to Redis cache
     if _cache and transcript_hash:
         _write_redis_cache(_cache, transcript_hash, result, caps_to_run)

@@ -129,7 +129,7 @@ class TranscriptionService:
         """Transcribe one file and build the result."""
         model = _get_model()
 
-        logger.info("Transcribing '%s'", audio_path.name)
+        logger.info("Transcribing '%s' with model='%s'", audio_path.name, settings.WHISPER_MODEL)
 
         raw_segments, info = model.transcribe(  # type: ignore[attr-defined]
             str(audio_path),
@@ -141,10 +141,12 @@ class TranscriptionService:
                 "min_silence_duration_ms": 500,
                 "speech_pad_ms": 200,
             },
+            condition_on_previous_text=True,  # improves context continuity
         )
 
         transcript_segments: List[TranscriptSegment] = []
         raw_text_parts: List[str] = []
+        total_words = 0
 
         for seg in raw_segments:
             confidence = self._avg_confidence(seg)
@@ -159,6 +161,7 @@ class TranscriptionService:
                     }
                     for w in seg.words
                 ]
+                total_words += len(words)
 
             transcript_segments.append(
                 TranscriptSegment(
@@ -174,10 +177,31 @@ class TranscriptionService:
         detected_language = info.language or (language or "unknown")
         duration = info.duration or 0.0
 
-        logger.info(
-            "Transcription done — %d segments, language='%s', duration=%.1fs",
-            len(transcript_segments), detected_language, duration,
+        # Compute average confidence across all segments
+        avg_conf = (
+            sum(s.confidence for s in transcript_segments) / len(transcript_segments)
+            if transcript_segments else 0.0
         )
+
+        logger.info(
+            "──── TRANSCRIPTION DIAGNOSTICS ────\n"
+            "  model:             %s\n"
+            "  detected_language: %s\n"
+            "  duration:          %.1fs\n"
+            "  segments:          %d\n"
+            "  total_words:       %d\n"
+            "  avg_confidence:    %.3f\n"
+            "───────────────────────────────────",
+            settings.WHISPER_MODEL, detected_language, duration,
+            len(transcript_segments), total_words, avg_conf,
+        )
+
+        if avg_conf < 0.4:
+            logger.warning(
+                "⚠ Low average confidence (%.3f) — possible language mismatch or "
+                "poor audio quality. Consider setting language hint explicitly.",
+                avg_conf,
+            )
 
         return TranscriptionResult(
             segments=transcript_segments,

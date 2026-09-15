@@ -50,12 +50,19 @@ def supervisor_node(state: MeetingAgentState) -> Dict[str, Any]:
 
     Always returns a dict with at least "supervisor_output" set.
     Never raises — errors are captured in state["errors"].
+
+    The supervisor does NOT need the transcript — it only classifies the
+    user query.  Sending the full transcript here would blow through the
+    8,000-TPM on-demand limit of the openai/gpt-oss-120b model on Groq.
     """
     query    = state.get("user_query") or "Provide a full meeting analysis."
     retries  = state.get("retry_counts", {}).get("supervisor", MAX_RETRIES)
     errors   = list(state.get("errors", []))
     llm      = get_supervisor_llm()
 
+    # Supervisor only needs the user query — no transcript context required.
+    # Sending the transcript here costs ~8k tokens just for classification,
+    # which exceeds the free-tier TPM limit before any agent even runs.
     messages = [
         SystemMessage(content=SUPERVISOR_SYSTEM_PROMPT),
         HumanMessage(content=f"User request: {query}"),

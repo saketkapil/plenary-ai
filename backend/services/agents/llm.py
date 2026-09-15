@@ -28,8 +28,8 @@ from backend.config import settings
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_MODEL     = "llama-3.3-70b-versatile"
-_FAST_MODEL        = "llama-3.1-8b-instant"
+_DEFAULT_MODEL     = getattr(settings, "GROQ_MODEL", "openai/gpt-oss-120b")
+_FAST_MODEL        = getattr(settings, "GROQ_MODEL", "openai/gpt-oss-120b")
 _DEFAULT_TEMP      = 0.1   # low temp → deterministic structured output
 _SUPERVISOR_TEMP   = 0.0   # classification needs max determinism
 
@@ -79,7 +79,6 @@ def get_llm(
         Sampling temperature.
     json_mode : bool
         When True, passes response_format={"type":"json_object"} to Groq.
-        Only supported on the 70b models — automatically disabled for 8b.
     """
     if not settings.GROQ_API_KEY:
         raise RuntimeError(
@@ -92,8 +91,8 @@ def get_llm(
         api_key     = settings.GROQ_API_KEY,
     )
 
-    # Groq JSON mode is only reliable on 70b+ models
-    if json_mode and "70b" in model:
+    # Groq JSON mode for supported models
+    if json_mode and any(k in model for k in ("70b", "120b", "compound", "gpt", "qwen")):
         kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
 
     logger.debug("Building ChatGroq: model=%s  temp=%.1f  json_mode=%s",

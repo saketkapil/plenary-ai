@@ -66,15 +66,21 @@ def async_rate_limit(limit: str):
 class IntelligenceRequest(BaseModel):
     """Request to trigger meeting intelligence analysis."""
 
-    capabilities: List[AgentCapability] = Field(
-        default=[
+    capabilities: Optional[List[AgentCapability]] = Field(
+        default_factory=lambda: [
             AgentCapability.SUMMARIZER,
             AgentCapability.ACTION_ITEM,
             AgentCapability.DECISION,
             AgentCapability.RISK,
+            AgentCapability.INSIGHTS,
+            AgentCapability.RECOMMENDATIONS,
         ],
         description="List of AI capabilities to run on the meeting",
     )
+    include_timeline: bool = True
+    include_speaker_insights: bool = True
+    include_insights: bool = True
+    include_recommendations: bool = True
 
 
 class IntelligenceResponse(BaseModel):
@@ -670,7 +676,7 @@ async def get_meeting_chunks(
 )
 async def trigger_meeting_intelligence(
     meeting_id: int,
-    request: IntelligenceRequest,
+    request: Optional[IntelligenceRequest] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -736,27 +742,41 @@ async def trigger_meeting_intelligence(
         )
 
     try:
+        req = request or IntelligenceRequest()
+        requested_caps = req.capabilities or [
+            AgentCapability.SUMMARIZER,
+            AgentCapability.ACTION_ITEM,
+            AgentCapability.DECISION,
+            AgentCapability.RISK,
+            AgentCapability.INSIGHTS,
+            AgentCapability.RECOMMENDATIONS,
+        ]
+
         # The orchestrator uses sync SQLAlchemy ORM calls (db.query(...))
         # so we must pass a sync session, not the async one from the route.
         from backend.database.database import SessionLocal
+        from backend.services.agents.persistence import persist_intelligence_result
+
         sync_db = SessionLocal()
         try:
             result = run_meeting_intelligence(
                 meeting_id=meeting_id,
-                requested_caps=request.capabilities,
+                requested_caps=requested_caps,
                 db=sync_db,
                 user_id=current_user.id,
-                include_timeline=True,
-                include_speaker_insights=True,
-                include_insights=AgentCapability.INSIGHTS in request.capabilities,
-                include_recommendations=AgentCapability.RECOMMENDATIONS in request.capabilities,
+                include_timeline=req.include_timeline,
+                include_speaker_insights=req.include_speaker_insights,
+                include_insights=req.include_insights,
+                include_recommendations=req.include_recommendations,
             )
+            # Ensure DB tables are synced even if loaded from memory cache
+            persist_intelligence_result(sync_db, meeting_id, result)
         finally:
             sync_db.close()
 
         logger.info(
             f"User {current_user.id} triggered intelligence for meeting {meeting_id} "
-            f"with capabilities: {request.capabilities}"
+            f"with capabilities: {requested_caps}"
         )
 
         return IntelligenceResponse(

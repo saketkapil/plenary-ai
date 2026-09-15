@@ -2,12 +2,11 @@
 
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/lib/api";
 import { validateRegisterForm } from "@/utils/validation";
-import { Eye, EyeOff, Loader2, Mail, Lock, User } from "lucide-react";
+import { Eye, EyeOff, Loader2, Mail, Lock, User, AlertCircle } from "lucide-react";
 
 export default function RegisterForm() {
   const router = useRouter();
@@ -46,314 +45,197 @@ export default function RegisterForm() {
   };
 
   return (
-    <div
-      className="animate-fade-up"
-      style={{
-        width: "100%",
-        maxWidth: "520px",
-        minHeight: "560px",
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "center",
-      }}
-    >
-      {/* Outer rounded square glow container */}
-      <div
-        style={{
-          background: "rgba(25, 6, 68, 0.75)",
-          borderRadius: "34px",
-          padding: "2px",
-          border: "1px solid rgba(147, 100, 255, 0.28)",
-          boxShadow: "0 0 80px rgba(107, 70, 255, 0.2), 0 0 160px rgba(107, 70, 255, 0.08)",
-          width: "100%",
-        }}
-      >
-        {/* Glass Card - Rounded Square Shape */}
-        <div
-          style={{
-            background: "rgba(32, 22, 60, 0.55)",
-            backdropFilter: "blur(30px)",
-            WebkitBackdropFilter: "blur(30px)",
-            border: "1px solid rgba(255, 255, 255, 0.12)",
-            borderRadius: "32px",
-            padding: "2.5rem 2.5rem 2.25rem",
-            position: "relative",
-            overflow: "hidden",
-            minHeight: "556px",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-          }}
-        >
-          {/* Top Radial Glow */}
-          <div
-            style={{
-              position: "absolute",
-              top: "-70px",
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: "280px",
-              height: "140px",
-              background: "radial-gradient(ellipse, rgba(147,51,234,0.28) 0%, transparent 70%)",
-              pointerEvents: "none",
-            }}
-          />
+    <div className="animate-fade-up w-full max-w-[460px] flex flex-col justify-center">
+      {/* Outer Executive Card Container with Light & Dark Shadows */}
+      <div className="w-full rounded-2xl p-[1px] bg-gradient-to-b from-amber-600/20 via-amber-200/50 to-stone-200/60 dark:from-amber-500/30 dark:via-stone-800/60 dark:to-stone-800/20 shadow-[0_20px_50px_rgba(180,83,9,0.07),0_4px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_16px_50px_rgba(0,0,0,0.6),0_0_30px_rgba(185,28,28,0.12)] transition-colors">
+        {/* Glass Card Surface */}
+        <div className="relative rounded-[15px] bg-white/95 dark:bg-[#171412]/95 backdrop-blur-2xl border border-[#f5e8d2] dark:border-stone-800/80 p-7 sm:p-9 flex flex-col justify-between overflow-hidden shadow-2xl transition-colors">
+          {/* Subtle Top Radial Glow */}
+          <div className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 h-28 w-64 rounded-full bg-amber-500/10 dark:bg-amber-600/10 blur-2xl" />
 
           <div>
-            {/* Logo & Header */}
-            <div style={{ textAlign: "center", marginBottom: "1.5rem" }}>
-              <div style={{ display: "flex", justifyContent: "center", marginBottom: "1rem" }}>
-                <div
-                  style={{
-                    width: "76px",
-                    height: "76px",
-                    borderRadius: "20px",
-                    background: "rgba(107,70,255,0.14)",
-                    border: "1px solid rgba(107,70,255,0.3)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: "8px",
-                    boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
-                  }}
-                >
-                  <Image
-                    src="/Logo.png"
-                    alt="Planery"
-                    width={56}
-                    height={56}
-                    style={{ objectFit: "contain" }}
-                  />
+            {/* Brand Logo & Header */}
+            <div className="text-center mb-5">
+              <div className="flex justify-center mb-2.5">
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#9b2c2c] via-[#7f1d1d] to-[#b45309] border border-amber-500/40 flex items-center justify-center p-2.5 shadow-lg shadow-red-950/30 transition-transform hover:scale-105 duration-200">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="w-6 h-6 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)]"
+                  >
+                    <path
+                      d="M4 10V14M8 6V18M12 3V21M16 7V17M20 11V13"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="18" cy="5" r="1.5" fill="#fef3c7" />
+                  </svg>
                 </div>
               </div>
-              <h1
-                style={{
-                  fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  fontWeight: 800,
-                  fontSize: "1.7rem",
-                  color: "var(--text-primary, #FFFFFF)",
-                  margin: 0,
-                  letterSpacing: "-0.02em",
-                }}
-              >
+
+              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono uppercase tracking-widest text-amber-800 dark:text-amber-400 font-semibold mb-1.5">
+                Executive Suite
+              </div>
+
+              <h1 className="font-serif font-bold text-2xl text-stone-900 dark:text-white tracking-tight">
                 Create account
               </h1>
-              <p
-                style={{
-                  color: "var(--text-secondary, #94A3B8)",
-                  fontSize: "0.88rem",
-                  marginTop: "0.25rem",
-                }}
-              >
-                Join Planery and transform your meetings
+              <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5 font-sans">
+                Start transcribing and analyzing your meetings with AI
               </p>
             </div>
 
-            {/* General Error Banner */}
+            {/* Error Banner */}
             {generalError && (
-              <div
-                style={{
-                  background: "rgba(248, 113, 113, 0.12)",
-                  border: "1px solid rgba(248, 113, 113, 0.3)",
-                  borderRadius: "14px",
-                  padding: "0.75rem 1rem",
-                  color: "#FCA5A5",
-                  fontSize: "0.85rem",
-                  marginBottom: "1rem",
-                  textAlign: "center",
-                }}
-              >
-                {generalError}
+              <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 p-3 text-center text-xs font-medium text-rose-700 dark:text-rose-200 flex items-center justify-center gap-2">
+                <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <span>{generalError}</span>
               </div>
             )}
 
             {/* Form */}
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
-              {/* Full Name */}
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              {/* Full Name Field */}
               <div>
-                <div style={{ position: "relative" }}>
-                  <User
-                    size={17}
-                    style={{
-                      position: "absolute",
-                      left: "1.2rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted, #64748B)",
-                      pointerEvents: "none",
-                    }}
-                  />
+                <label
+                  htmlFor="register-fullname"
+                  className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
+                >
+                  Full Name
+                </label>
+                <div className="relative group">
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
-                    id="register-name"
+                    id="register-fullname"
                     type="text"
-                    placeholder="Full name"
+                    placeholder="e.g. Alex Morgan"
                     value={fullName}
                     onChange={(e) => {
                       setFullName(e.target.value);
                       if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: "" }));
                     }}
-                    className="input-glass"
-                    style={{
-                      paddingLeft: "3rem",
-                      borderRadius: "14px",
-                      borderColor: errors.fullName ? "rgba(248, 113, 113, 0.5)" : undefined,
-                    }}
+                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                      errors.fullName
+                        ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                        : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
+                    } pl-10 pr-4 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
                   />
                 </div>
                 {errors.fullName && (
-                  <p style={{ color: "#FCA5A5", fontSize: "0.75rem", marginTop: "0.25rem", marginLeft: "0.5rem" }}>
-                    {errors.fullName}
-                  </p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">{errors.fullName}</p>
                 )}
               </div>
 
-              {/* Email */}
+              {/* Email Field */}
               <div>
-                <div style={{ position: "relative" }}>
-                  <Mail
-                    size={17}
-                    style={{
-                      position: "absolute",
-                      left: "1.2rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted, #64748B)",
-                      pointerEvents: "none",
-                    }}
-                  />
+                <label
+                  htmlFor="register-email"
+                  className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
+                >
+                  Work Email
+                </label>
+                <div className="relative group">
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
                     id="register-email"
                     type="email"
-                    placeholder="Email address"
+                    placeholder="name@company.com"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
                     }}
-                    className="input-glass"
-                    style={{
-                      paddingLeft: "3rem",
-                      borderRadius: "14px",
-                      borderColor: errors.email ? "rgba(248, 113, 113, 0.5)" : undefined,
-                    }}
+                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                      errors.email
+                        ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                        : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
+                    } pl-10 pr-4 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
                   />
                 </div>
                 {errors.email && (
-                  <p style={{ color: "#FCA5A5", fontSize: "0.75rem", marginTop: "0.25rem", marginLeft: "0.5rem" }}>
-                    {errors.email}
-                  </p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">{errors.email}</p>
                 )}
               </div>
 
-              {/* Password */}
+              {/* Password Field */}
               <div>
-                <div style={{ position: "relative" }}>
-                  <Lock
-                    size={17}
-                    style={{
-                      position: "absolute",
-                      left: "1.2rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted, #64748B)",
-                      pointerEvents: "none",
-                    }}
-                  />
+                <label
+                  htmlFor="register-password"
+                  className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
+                >
+                  Password
+                </label>
+                <div className="relative group">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
                     id="register-password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="Password (min. 8 characters)"
+                    placeholder="Minimum 8 characters"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
                     }}
-                    className="input-glass"
-                    style={{
-                      paddingLeft: "3rem",
-                      paddingRight: "3.25rem",
-                      borderRadius: "14px",
-                      borderColor: errors.password ? "rgba(248, 113, 113, 0.5)" : undefined,
-                    }}
+                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                      errors.password
+                        ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                        : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
+                    } pl-10 pr-10 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    style={{
-                      position: "absolute",
-                      right: "1.1rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--text-muted, #64748B)",
-                      padding: 0,
-                      display: "flex",
-                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300 p-1 cursor-pointer transition-colors"
+                    aria-label="Toggle password visibility"
                   >
-                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
                 {errors.password && (
-                  <p style={{ color: "#FCA5A5", fontSize: "0.75rem", marginTop: "0.25rem", marginLeft: "0.5rem" }}>
-                    {errors.password}
-                  </p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">{errors.password}</p>
                 )}
               </div>
 
-              {/* Confirm Password */}
+              {/* Confirm Password Field */}
               <div>
-                <div style={{ position: "relative" }}>
-                  <Lock
-                    size={17}
-                    style={{
-                      position: "absolute",
-                      left: "1.2rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      color: "var(--text-muted, #64748B)",
-                      pointerEvents: "none",
-                    }}
-                  />
+                <label
+                  htmlFor="register-confirm-password"
+                  className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
+                >
+                  Confirm Password
+                </label>
+                <div className="relative group">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
                     id="register-confirm-password"
                     type={showConfirm ? "text" : "password"}
-                    placeholder="Confirm password"
+                    placeholder="Repeat password"
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);
-                      if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                      if (errors.confirmPassword)
+                        setErrors((prev) => ({ ...prev, confirmPassword: "" }));
                     }}
-                    className="input-glass"
-                    style={{
-                      paddingLeft: "3rem",
-                      paddingRight: "3.25rem",
-                      borderRadius: "14px",
-                      borderColor: errors.confirmPassword ? "rgba(248, 113, 113, 0.5)" : undefined,
-                    }}
+                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                      errors.confirmPassword
+                        ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
+                        : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
+                    } pl-10 pr-10 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirm(!showConfirm)}
-                    style={{
-                      position: "absolute",
-                      right: "1.1rem",
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--text-muted, #64748B)",
-                      padding: 0,
-                      display: "flex",
-                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300 p-1 cursor-pointer transition-colors"
+                    aria-label="Toggle confirm password visibility"
                   >
-                    {showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
                 {errors.confirmPassword && (
-                  <p style={{ color: "#FCA5A5", fontSize: "0.75rem", marginTop: "0.25rem", marginLeft: "0.5rem" }}>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">
                     {errors.confirmPassword}
                   </p>
                 )}
@@ -364,48 +246,32 @@ export default function RegisterForm() {
                 id="register-submit"
                 type="submit"
                 disabled={isLoading}
-                className="btn-primary"
-                style={{ marginTop: "0.5rem", borderRadius: "16px", minHeight: "52px" }}
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] text-white font-semibold text-sm shadow-lg shadow-red-950/20 dark:shadow-red-950/40 hover:shadow-red-950/50 border border-amber-500/30 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer active:scale-[0.99] mt-2"
               >
                 {isLoading ? (
-                  <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem" }}>
-                    <Loader2 size={17} style={{ animation: "spin 1s linear infinite" }} />
-                    Creating account…
-                  </span>
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
+                    <span>Creating Account...</span>
+                  </>
                 ) : (
-                  "Create Account"
+                  <span>Create Account</span>
                 )}
               </button>
             </form>
           </div>
 
           {/* Footer Link */}
-          <p
-            style={{
-              textAlign: "center",
-              marginTop: "1.25rem",
-              color: "var(--text-secondary, #94A3B8)",
-              fontSize: "0.9rem",
-            }}
-          >
+          <p className="text-center text-xs text-stone-600 dark:text-stone-400 mt-5">
             Already have an account?{" "}
             <Link
               href="/login"
-              style={{
-                color: "var(--color-brand-light, #A78BFA)",
-                fontWeight: 600,
-                textDecoration: "none",
-              }}
+              className="text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-300 font-semibold ml-1 transition-colors hover:underline"
             >
               Sign in
             </Link>
           </p>
         </div>
       </div>
-
-      <style>{`
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      `}</style>
     </div>
   );
 }

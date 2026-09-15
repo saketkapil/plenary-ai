@@ -9,7 +9,7 @@ Endpoints:
   GET /meetings/filter         — Filter meetings by status, owner, date range
 
 All endpoints require authentication via get_current_user.
-Users can only search/filter their own meetings.
+Users can search/filter their own meetings.
 """
 
 from __future__ import annotations
@@ -20,12 +20,12 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import select, func, or_
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.dependencies import get_current_user
-from backend.database.database import get_db
-from backend.models.meeting import Meeting, MeetingStatus
+from backend.database.database import get_db, db_execute
+from backend.models.meeting import Meeting
 from backend.models.user import User
 
 router = APIRouter(tags=["Search"])
@@ -41,7 +41,7 @@ class MeetingSearchResult(BaseModel):
 
     id: int
     title: str
-    description: Optional[str]
+    description: Optional[str] = None
     status: str
     progress: int
     created_at: datetime
@@ -62,53 +62,61 @@ class SearchResponse(BaseModel):
     response_model=SearchResponse,
     summary="Full-text search across meetings",
 )
-def search_global(
+async def search_global(
     q: str = Query(..., min_length=1, description="Search query"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SearchResponse:
     """
     Search across all user's meetings.
-    Searches: title, description, transcript (if present).
-    Returns meetings ordered by relevance (created_at desc for now).
+    Searches: title, description, transcript, speaker_transcript.
+    Returns meetings ordered by relevance (created_at desc).
     """
-    query_lower = f"%{q.lower()}%"
+    clean_q = q.strip()
+    query_pattern = f"%{clean_q.lower()}%"
 
-    results = (
-        db.query(Meeting)
-        .filter(
-            Meeting.uploaded_by == current_user.id,
-            or_(
-                Meeting.title.ilike(query_lower),
-                Meeting.description.ilike(query_lower),
-                Meeting.transcript.ilike(query_lower),
-            ),
-        )
+    search_filter = or_(
+        func.lower(Meeting.title).like(query_pattern),
+        func.lower(func.coalesce(Meeting.description, "")).like(query_pattern),
+        func.lower(func.coalesce(Meeting.transcript, "")).like(query_pattern),
+        func.lower(func.coalesce(Meeting.speaker_transcript, "")).like(query_pattern),
+    )
+
+    user_filter = Meeting.uploaded_by == current_user.id
+
+    stmt = (
+        select(Meeting)
+        .filter(user_filter, search_filter)
         .order_by(Meeting.created_at.desc())
         .offset(skip)
         .limit(limit)
-        .all()
     )
+    result = await db_execute(db, stmt)
+    meetings = result.scalars().all()
 
-    total = (
-        db.query(Meeting)
-        .filter(
-            Meeting.uploaded_by == current_user.id,
-            or_(
-                Meeting.title.ilike(query_lower),
-                Meeting.description.ilike(query_lower),
-                Meeting.transcript.ilike(query_lower),
-            ),
-        )
-        .count()
+    count_stmt = (
+        select(func.count(Meeting.id))
+        .filter(user_filter, search_filter)
     )
+    count_result = await db_execute(db, count_stmt)
+    total = count_result.scalar_one_or_none() or 0
 
     return SearchResponse(
-        results=results,
+        results=[
+            MeetingSearchResult(
+                id=m.id,
+                title=m.title,
+                description=m.description,
+                status=m.status,
+                progress=m.progress,
+                created_at=m.created_at,
+            )
+            for m in meetings
+        ],
         total=total,
-        query=q,
+        query=clean_q,
     )
 
 
@@ -117,17 +125,17 @@ def search_global(
     response_model=SearchResponse,
     summary="Search within meetings",
 )
-def search_meetings(
+async def search_meetings(
     q: str = Query(..., min_length=1, description="Search query"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SearchResponse:
     """
     Alias for /search — kept for backward compatibility if frontend expects this route.
     """
-    return search_global(q=q, skip=skip, limit=limit, db=db, current_user=current_user)
+    return await search_global(q=q, skip=skip, limit=limit, db=db, current_user=current_user)
 
 
 class FilterResponse(BaseModel):
@@ -141,13 +149,13 @@ class FilterResponse(BaseModel):
     response_model=FilterResponse,
     summary="Filter meetings by status, owner, date range",
 )
-def filter_meetings(
+async def filter_meetings(
     status: Optional[str] = Query(None, description="Filter by status (e.g., 'completed')"),
     from_date: Optional[datetime] = Query(None, description="Start date (ISO 8601)"),
     to_date: Optional[datetime] = Query(None, description="End date (ISO 8601)"),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> FilterResponse:
     """
@@ -155,33 +163,47 @@ def filter_meetings(
     All filters are AND-ed together.
     Users can only see their own meetings.
     """
-    query = db.query(Meeting).filter(Meeting.uploaded_by == current_user.id)
-
+    conditions = [Meeting.uploaded_by == current_user.id]
     filters_applied = {}
 
     if status:
-        query = query.filter(Meeting.status == status)
+        conditions.append(Meeting.status == status)
         filters_applied["status"] = status
 
     if from_date:
-        query = query.filter(Meeting.created_at >= from_date)
+        conditions.append(Meeting.created_at >= from_date)
         filters_applied["from_date"] = from_date.isoformat()
 
     if to_date:
-        query = query.filter(Meeting.created_at <= to_date)
+        conditions.append(Meeting.created_at <= to_date)
         filters_applied["to_date"] = to_date.isoformat()
 
-    total = query.count()
-    results = (
-        query
+    stmt = (
+        select(Meeting)
+        .filter(*conditions)
         .order_by(Meeting.created_at.desc())
         .offset(skip)
         .limit(limit)
-        .all()
     )
+    result = await db_execute(db, stmt)
+    meetings = result.scalars().all()
+
+    count_stmt = select(func.count(Meeting.id)).filter(*conditions)
+    count_res = await db_execute(db, count_stmt)
+    total = count_res.scalar_one_or_none() or 0
 
     return FilterResponse(
-        results=results,
+        results=[
+            MeetingSearchResult(
+                id=m.id,
+                title=m.title,
+                description=m.description,
+                status=m.status,
+                progress=m.progress,
+                created_at=m.created_at,
+            )
+            for m in meetings
+        ],
         total=total,
         filters=filters_applied,
     )

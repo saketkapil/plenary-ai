@@ -27,13 +27,13 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "var(--bg-app, #0B0713)",
+          background: "var(--bg-app, #1c1917)",
         }}
       >
         <Loader2
           size={36}
           style={{
-            color: "var(--color-brand, #6B46FF)",
+            color: "var(--color-brand, #d97706)",
             animation: "spin 1s linear infinite",
           }}
         />

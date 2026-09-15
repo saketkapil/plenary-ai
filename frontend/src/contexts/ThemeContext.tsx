@@ -8,21 +8,27 @@ interface ThemeContextType {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  isMobileNavOpen: boolean;
+  setIsMobileNavOpen: (open: boolean) => void;
+  toggleMobileNav: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("dark");
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
 
   useEffect(() => {
     // Read stored theme preference from localStorage on client render
     const storedTheme = localStorage.getItem("planery_theme") as Theme | null;
-    if (storedTheme === "light" || storedTheme === "dark") {
-      setThemeState(storedTheme);
-      document.documentElement.setAttribute("data-theme", storedTheme);
+    const initialTheme: Theme = storedTheme === "light" ? "light" : "dark";
+    setThemeState(initialTheme);
+    document.documentElement.setAttribute("data-theme", initialTheme);
+    if (initialTheme === "dark") {
+      document.documentElement.classList.add("dark");
     } else {
-      document.documentElement.setAttribute("data-theme", "dark");
+      document.documentElement.classList.remove("dark");
     }
   }, []);
 
@@ -30,6 +36,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeState(newTheme);
     localStorage.setItem("planery_theme", newTheme);
     document.documentElement.setAttribute("data-theme", newTheme);
+    if (newTheme === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
   };
 
   const toggleTheme = () => {
@@ -37,8 +48,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setTheme(nextTheme);
   };
 
+  const toggleMobileNav = () => {
+    setIsMobileNavOpen((prev) => !prev);
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        toggleTheme,
+        setTheme,
+        isMobileNavOpen,
+        setIsMobileNavOpen,
+        toggleMobileNav,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

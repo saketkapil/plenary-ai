@@ -81,10 +81,25 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _SUMMARY_SYSTEM = """\
-You are an expert meeting analyst. Produce a clear, factual summary of the
-meeting transcript provided. Focus on what was discussed, decided, and assigned.
-Be concise but comprehensive. Respond with plain text only — no JSON, no markdown
-headers."""
+You are an expert executive meeting intelligence analyst for Plenary AI.
+Analyze the provided meeting transcript and produce a clear, professional, and well-structured executive meeting summary.
+
+Format your output cleanly using structured markdown with clear headings and bullet points:
+
+### Executive Overview
+2-3 concise sentences summarizing the meeting's primary objective, scope, and key outcomes.
+
+### Key Decisions & Consensus
+- Clearly state each decision reached, consensus achieved, or standard agreed upon.
+
+### Strategic Risks & Blockers
+- Detail each risk, blocker, compliance consideration, or data discrepancy identified during the discussion.
+
+### Immediate Next Steps & Deliverables
+- Concrete action items, assignees (if mentioned), and deadlines/deliverables.
+
+### Detailed Discussion Breakdown
+- Topic-by-topic summary of key technical, operational, or business discussions."""
 
 _INSIGHTS_SYSTEM = """\
 You are an expert meeting analyst.  Extract structured information from the
@@ -271,9 +286,9 @@ class RealAI(AIInterface):
             diarization = None
             try:
                 dz_svc = self._get_diarization_svc()
-                from pathlib import Path as _Path
-
-                diarization = dz_svc.diarize(_Path(preprocessing.processed_path))
+                from backend.config import settings as _cfg
+                dz_audio = _Path(preprocessing.normalised_path or preprocessing.processed_path)
+                diarization = dz_svc.diarize(dz_audio, min_speakers=_cfg.DIARIZATION_MIN_SPEAKERS)
             except Exception as exc:
                 logger.warning(
                     "[RealAI.transcribe_audio] Diarization failed (%s) — "
@@ -299,7 +314,29 @@ class RealAI(AIInterface):
                 speaker_segments = []
 
             # 6. Translate internal TranscriptionResult → AIInterface type
-            return self._translate_transcription(transcription, speaker_segments)
+            result = self._translate_transcription(transcription, speaker_segments)
+
+            # ── Pipeline summary ──
+            unique_speakers = set(s.speaker for s in result.segments if s.speaker)
+            logger.info(
+                "══════ TRANSCRIPTION PIPELINE SUMMARY ══════\n"
+                "  language:         %s\n"
+                "  whisper_model:    %s\n"
+                "  asr_segments:     %d\n"
+                "  diarization:      %s (speakers=%s)\n"
+                "  final_segments:   %d\n"
+                "  unique_speakers:  %s\n"
+                "═════════════════════════════════════════════",
+                transcription.language,
+                settings.WHISPER_MODEL,
+                len(transcription.segments),
+                "yes" if diarization and diarization.segments else "no",
+                diarization.num_speakers if diarization else "N/A",
+                len(result.segments),
+                sorted(unique_speakers) if unique_speakers else ["(none)"],
+            )
+
+            return result
 
     def extract_ocr(self, file_path: str, file_type: str) -> OCRResult:
         """

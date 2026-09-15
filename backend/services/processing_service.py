@@ -324,10 +324,19 @@ class ProcessingService:
                 f"Meeting {meeting_id} is already being processed"
             )
         
-        if meeting.status == MeetingStatus.SUMMARY_READY.value:
-            raise MeetingAlreadyCompletedException(
-                f"Meeting {meeting_id} has already been processed"
+        if meeting.status in (
+            MeetingStatus.SUMMARY_READY.value,
+            MeetingStatus.EMBEDDING_COMPLETE.value,
+            MeetingStatus.COMPLETED.value,
+        ):
+            logger.info(
+                f"Meeting {meeting_id} was {meeting.status} — resetting for reprocessing"
             )
+            meeting.status = MeetingStatus.UPLOADED.value
+            meeting.error_message = None
+            meeting.progress = 0
+            self.db.add(meeting)
+            self.db.flush()
         
         # FAILED meetings are allowed to be reprocessed — reset state so
         # the pipeline can start clean from the beginning.
@@ -502,6 +511,16 @@ class ProcessingService:
             meeting: The meeting to attach transcripts to
             transcription: The transcription result from AI service
         """
+        # Clear any existing transcripts for this meeting (idempotent reprocessing)
+        existing = self.db.query(Transcript).filter(Transcript.meeting_id == meeting.id).all()
+        if existing:
+            logger.info(
+                f"Clearing {len(existing)} existing transcript segments for meeting {meeting.id}"
+            )
+            for t in existing:
+                self.db.delete(t)
+            self.db.flush()
+
         # Save raw transcripts & transcripts directly to the meeting row as well
         raw_text = " ".join(segment.text for segment in transcription.segments)
         meeting.raw_transcript = raw_text

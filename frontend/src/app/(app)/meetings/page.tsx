@@ -1,61 +1,59 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api, getErrorMessage } from "@/lib/api";
-import { Meeting, MeetingCreate } from "@/types";
+import { Meeting } from "@/types";
 import {
   Plus,
   Video,
   Upload,
   Trash2,
   Search,
-  Filter,
   Loader2,
   Calendar,
-  FileAudio,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
   X,
   ChevronRight,
   RefreshCw,
+  LayoutGrid,
+  List,
+  Sparkles,
+  FileAudio,
 } from "lucide-react";
+import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { MeetingStatusBadge } from "@/components/ui/badge-variants";
+import { MeetingCard } from "@/components/ui/meeting-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonMeetingCard, SkeletonTableRow } from "@/components/ui/loading-skeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { BlurFade } from "@/components/ui/blur-fade";
+import { motion, AnimatePresence } from "motion/react";
 
-// ── Status helpers ─────────────────────────────────────────────────────────────
+// ── Status Filter Options ──────────────────────────────────────────────────────
 const STATUS_FILTERS = [
-  { value: "", label: "All" },
+  { value: "", label: "All Meetings" },
   { value: "completed", label: "Completed" },
-  { value: "processing", label: "Processing" },
+  { value: "processing", label: "In Progress" },
   { value: "uploaded", label: "Uploaded" },
   { value: "queued", label: "Queued" },
   { value: "failed", label: "Failed" },
 ];
 
-function getStatusBadge(status: string) {
-  const map: Record<string, { label: string; cls: string; dot: string }> = {
-    completed:         { label: "Completed",   cls: "badge-completed",   dot: "#34D399" },
-    summary_ready:     { label: "Ready",        cls: "badge-completed",   dot: "#34D399" },
-    embedding_complete:{ label: "Ready",        cls: "badge-completed",   dot: "#34D399" },
-    processing:        { label: "Processing",  cls: "badge-processing",  dot: "#FBBF24" },
-    transcribing:      { label: "Transcribing",cls: "badge-transcribing",dot: "#FBBF24" },
-    queued:            { label: "Queued",       cls: "badge-queued",      dot: "#A78BFA" },
-    uploaded:          { label: "Uploaded",    cls: "badge-uploaded",    dot: "#60A5FA" },
-    failed:            { label: "Failed",       cls: "badge-failed",      dot: "#F87171" },
-    diarizing:         { label: "Diarizing",   cls: "badge-processing",  dot: "#FBBF24" },
-  };
-  const s = map[status] || { label: status, cls: "badge-uploaded", dot: "#60A5FA" };
-  return (
-    <span className={`badge ${s.cls}`}>
-      <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: s.dot, display: "inline-block" }} />
-      {s.label}
-    </span>
-  );
-}
-
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
 }
 
 function formatFileSize(bytes?: number | null) {
@@ -64,7 +62,7 @@ function formatFileSize(bytes?: number | null) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// ── Upload File Modal ──────────────────────────────────────────────────────────
+// ── Upload Modal ───────────────────────────────────────────────────────────────
 function UploadModal({
   meeting,
   onClose,
@@ -80,10 +78,17 @@ function UploadModal({
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const ALLOWED = ["audio/mpeg", "audio/wav", "video/mp4", "audio/mp4", "audio/x-m4a", "application/pdf"];
+  const ALLOWED = [
+    "audio/mpeg",
+    "audio/wav",
+    "video/mp4",
+    "audio/mp4",
+    "audio/x-m4a",
+    "application/pdf",
+  ];
 
   const handleFile = (f: File) => {
-    if (!ALLOWED.includes(f.type)) {
+    if (!ALLOWED.includes(f.type) && !f.name.match(/\.(mp3|wav|mp4|m4a|pdf)$/i)) {
       setError("Unsupported file type. Use MP3, WAV, MP4, M4A, or PDF.");
       return;
     }
@@ -113,95 +118,144 @@ function UploadModal({
   };
 
   return (
-    <div
-      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: "1rem" }}
-      onClick={(e) => { if (e.target === e.currentTarget && !uploading) onClose(); }}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !uploading) onClose();
+      }}
     >
-      <div
-        className="animate-fade-up"
-        style={{ background: "rgba(18, 12, 36, 0.98)", border: "1px solid rgba(107,70,255,0.25)", borderRadius: "20px", padding: "2rem", width: "100%", maxWidth: "420px", boxShadow: "0 20px 80px rgba(0,0,0,0.6)" }}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 8 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-stone-950/40"
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.5rem" }}>
+        <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 700, fontSize: "1.1rem", color: "var(--text-primary)", margin: 0 }}>Upload File</h3>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.78rem", margin: "0.2rem 0 0" }}>{meeting.title}</p>
+            <h3 className="text-lg font-bold font-serif text-[var(--text-primary)]">Upload Recording</h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate max-w-[280px]">
+              {meeting.title}
+            </p>
           </div>
           {!uploading && (
-            <button onClick={onClose} style={{ background: "rgba(255,255,255,0.06)", border: "none", borderRadius: "8px", width: "32px", height: "32px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
-              <X size={16} />
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 transition-colors"
+            >
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
         {error && (
-          <div style={{ background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.25)", borderRadius: "10px", padding: "0.65rem 1rem", color: "#FCA5A5", fontSize: "0.82rem", marginBottom: "1rem" }}>
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
             {error}
           </div>
         )}
 
-        {/* Drop zone */}
+        {/* Drop Zone */}
         <div
-          style={{
-            border: `2px dashed ${file ? "rgba(107,70,255,0.5)" : "rgba(107,70,255,0.2)"}`,
-            borderRadius: "14px",
-            padding: "2rem",
-            textAlign: "center",
-            background: file ? "rgba(107,70,255,0.06)" : "rgba(255,255,255,0.02)",
-            cursor: "pointer",
-            transition: "all 200ms ease",
-            marginBottom: "1rem",
-          }}
           onClick={() => fileInputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files[0];
+            if (f) handleFile(f);
+          }}
+          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 mb-4 ${
+            file
+              ? "border-amber-500/60 bg-amber-500/10"
+              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-amber-500/40 hover:bg-amber-500/5"
+          }`}
         >
-          <Upload size={28} color={file ? "#A78BFA" : "#6B46FF"} style={{ margin: "0 auto 0.75rem" }} />
+          <Upload className={`h-8 w-8 mb-2 ${file ? "text-amber-500" : "text-[var(--text-muted)]"}`} />
           {file ? (
-            <>
-              <p style={{ color: "var(--text-primary)", fontWeight: 600, fontSize: "0.875rem", margin: "0 0 0.25rem" }}>{file.name}</p>
-              <p style={{ color: "var(--text-muted)", fontSize: "0.75rem", margin: 0 }}>{formatFileSize(file.size)}</p>
-            </>
+            <div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">{file.name}</p>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono">{formatFileSize(file.size)}</p>
+            </div>
           ) : (
-            <>
-              <p style={{ color: "var(--text-primary)", fontWeight: 500, fontSize: "0.875rem", margin: "0 0 0.25rem" }}>Drop file here or click to browse</p>
-              <p style={{ color: "var(--text-muted)", fontSize: "0.75rem", margin: 0 }}>MP3, WAV, MP4, M4A, PDF — max 500 MB</p>
-            </>
+            <div>
+              <p className="text-sm font-medium text-[var(--text-primary)]">
+                Click or drag & drop audio/video file
+              </p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">MP3, WAV, MP4, M4A, PDF (up to 500MB)</p>
+            </div>
           )}
-          <input ref={fileInputRef} type="file" accept=".mp3,.wav,.mp4,.m4a,.pdf,audio/*,video/mp4" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".mp3,.wav,.mp4,.m4a,.pdf,audio/*,video/mp4"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleFile(f);
+            }}
+          />
         </div>
 
+        {/* Upload Progress Bar */}
         {uploading && (
-          <div style={{ marginBottom: "1rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.4rem" }}>
-              <span style={{ color: "var(--text-secondary)", fontSize: "0.78rem" }}>Uploading…</span>
-              <span style={{ color: "var(--color-brand-light)", fontSize: "0.78rem", fontWeight: 600 }}>{progress}%</span>
+          <div className="space-y-1.5 mb-4">
+            <div className="flex justify-between text-xs font-medium text-[var(--text-secondary)]">
+              <span>Uploading to cloud storage...</span>
+              <span className="text-amber-500 font-bold font-mono">{progress}%</span>
             </div>
-            <div style={{ height: "4px", background: "rgba(107,70,255,0.15)", borderRadius: "2px" }}>
-              <div style={{ height: "100%", width: `${progress}%`, background: "linear-gradient(90deg, #6B46FF, #9333EA)", borderRadius: "2px", transition: "width 300ms ease" }} />
+            <div className="h-1.5 w-full rounded-full bg-stone-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] to-[#b45309] transition-all duration-300"
+                style={{ width: `${progress}%` }}
+              />
             </div>
           </div>
         )}
 
-        <div style={{ display: "flex", gap: "0.75rem" }}>
-          <button onClick={onClose} disabled={uploading} style={{ flex: 1, padding: "0.7rem", borderRadius: "10px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-secondary)", fontWeight: 500, cursor: uploading ? "not-allowed" : "pointer", fontSize: "0.875rem", opacity: uploading ? 0.5 : 1 }}>
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={uploading}
+            className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
+          >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={handleUpload}
             disabled={!file || uploading}
-            style={{ flex: 2, padding: "0.7rem", borderRadius: "10px", background: "linear-gradient(135deg, #6B46FF, #9333EA)", border: "none", color: "white", fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 600, cursor: (!file || uploading) ? "not-allowed" : "pointer", fontSize: "0.875rem", opacity: (!file || uploading) ? 0.6 : 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem" }}
+            className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold gap-2 shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
           >
-            {uploading ? <><Loader2 size={15} style={{ animation: "spin 0.8s linear infinite" }} /> Uploading…</> : <><Upload size={15} /> Upload File</>}
-          </button>
+            {uploading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Processing...
+              </>
+            ) : (
+              <>
+                <Upload className="h-4 w-4" />
+                Upload File
+              </>
+            )}
+          </Button>
         </div>
-      </div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
 // ── Create Meeting Modal ───────────────────────────────────────────────────────
-function CreateMeetingModal({ onClose, onCreated }: { onClose: () => void; onCreated: (m: Meeting) => void }) {
+function CreateMeetingModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (m: Meeting) => void;
+}) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
@@ -209,10 +263,16 @@ function CreateMeetingModal({ onClose, onCreated }: { onClose: () => void; onCre
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) { setError("Title is required"); return; }
+    if (!title.trim()) {
+      setError("Title is required");
+      return;
+    }
     setIsLoading(true);
     try {
-      const { data } = await api.post<Meeting>("/meetings", { title: title.trim(), description: description.trim() || undefined });
+      const { data } = await api.post<Meeting>("/meetings", {
+        title: title.trim(),
+        description: description.trim() || undefined,
+      });
       onCreated(data);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -221,58 +281,150 @@ function CreateMeetingModal({ onClose, onCreated }: { onClose: () => void; onCre
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: "1rem" }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="animate-fade-up" style={{ background: "rgba(18, 12, 36, 0.98)", border: "1px solid rgba(107,70,255,0.25)", borderRadius: "20px", padding: "2rem", width: "100%", maxWidth: "420px", boxShadow: "0 20px 80px rgba(0,0,0,0.6)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-          <h3 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 700, fontSize: "1.1rem", color: "var(--text-primary)", margin: 0 }}>New Meeting</h3>
-          <button onClick={onClose} style={{ background: "rgba(255,255,255,0.06)", border: "none", borderRadius: "8px", width: "32px", height: "32px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}><X size={16} /></button>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isLoading) onClose();
+      }}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 8 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-md rounded-2xl border border-[var(--border-color)] bg-[var(--bg-modal)] p-6 backdrop-blur-2xl shadow-2xl shadow-stone-950/40"
+      >
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h3 className="text-lg font-bold font-serif text-[var(--text-primary)]">Create New Meeting</h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">Initialize a meeting session</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        {error && <div style={{ background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.25)", borderRadius: "10px", padding: "0.65rem 1rem", color: "#FCA5A5", fontSize: "0.82rem", marginBottom: "1rem" }}>{error}</div>}
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
-          <input type="text" placeholder="Meeting title *" value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus style={{ width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(107,70,255,0.2)", borderRadius: "10px", padding: "0.75rem 1rem", color: "var(--text-primary)", fontSize: "0.9rem", outline: "none" }} />
-          <textarea placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} style={{ width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(107,70,255,0.2)", borderRadius: "10px", padding: "0.75rem 1rem", color: "var(--text-primary)", fontSize: "0.9rem", outline: "none", resize: "vertical", fontFamily: "Inter, sans-serif" }} />
-          <div style={{ display: "flex", gap: "0.75rem" }}>
-            <button type="button" onClick={onClose} style={{ flex: 1, padding: "0.7rem", borderRadius: "10px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-secondary)", fontWeight: 500, cursor: "pointer" }}>Cancel</button>
-            <button type="submit" disabled={isLoading} style={{ flex: 2, padding: "0.7rem", borderRadius: "10px", background: "linear-gradient(135deg, #6B46FF, #9333EA)", border: "none", color: "white", fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 600, cursor: isLoading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", opacity: isLoading ? 0.7 : 1 }}>
-              {isLoading ? <Loader2 size={15} style={{ animation: "spin 0.8s linear infinite" }} /> : <Plus size={15} />}
-              {isLoading ? "Creating…" : "Create"}
-            </button>
+
+        {error && (
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Meeting Title <span className="text-amber-500">*</span>
+            </label>
+            <Input
+              type="text"
+              placeholder="e.g. Design Sprint Planning"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              autoFocus
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Description (optional)
+            </label>
+            <Input
+              type="text"
+              placeholder="Key agenda, project goals, or participant notes"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
+            />
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isLoading}
+              className="flex-[2] bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold gap-2 shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  Create Meeting
+                </>
+              )}
+            </Button>
           </div>
         </form>
-      </div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
-// ── Main Meetings Page ─────────────────────────────────────────────────────────
-export default function MeetingsPage() {
+// ── Main Meetings Content Inner Component ──────────────────────────────────────
+function MeetingsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+
   const [showCreate, setShowCreate] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [uploadMeeting, setUploadMeeting] = useState<Meeting | null>(null);
+  const [statusFilter, setStatusFilter] = useState(searchParams?.get("status") || "");
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  const { data: meetings = [], isLoading, refetch } = useQuery<Meeting[]>({
+  // Read upload param from query
+  useEffect(() => {
+    if (searchParams?.get("upload") === "true") {
+      setShowCreate(true);
+    }
+  }, [searchParams]);
+
+  const { data: meetings = [], isLoading, refetch, isFetching } = useQuery<Meeting[]>({
     queryKey: ["meetings"],
     queryFn: async () => {
       const { data } = await api.get<Meeting[]>("/meetings", { params: { limit: 100 } });
       return data;
     },
-    refetchInterval: 10000, // Poll every 10s for status updates
+    refetchInterval: 10000,
   });
 
   const filtered = meetings.filter((m) => {
-    const matchStatus = !statusFilter || m.status === statusFilter ||
-      (statusFilter === "completed" && ["completed","summary_ready","embedding_complete"].includes(m.status));
-    const matchSearch = !searchTerm || m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const matchStatus =
+      !statusFilter ||
+      m.status?.toLowerCase() === statusFilter.toLowerCase() ||
+      (statusFilter === "completed" &&
+        ["completed", "summary_ready", "embedding_complete"].includes(m.status?.toLowerCase()));
+    const matchSearch =
+      !searchTerm ||
+      m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (m.description || "").toLowerCase().includes(searchTerm.toLowerCase());
     return matchStatus && matchSearch;
   });
 
-  const handleDelete = async (meetingId: number) => {
-    if (!confirm("Delete this meeting? This cannot be undone.")) return;
+  const handleDelete = async (meetingId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("Delete this meeting recording and all generated intelligence?")) return;
     setDeletingId(meetingId);
     try {
       await api.delete(`/meetings/${meetingId}`);
@@ -291,172 +443,362 @@ export default function MeetingsPage() {
   };
 
   return (
-    <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
-      {/* ── Top bar ─────────────────────────────────────────────────── */}
-      <div className="animate-fade-up" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.75rem", gap: "1rem", flexWrap: "wrap" }}>
-        <div>
-          <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800, fontSize: "1.6rem", color: "var(--text-primary)", margin: 0, letterSpacing: "-0.03em" }}>
-            Meetings
-          </h1>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.875rem", margin: "0.25rem 0 0" }}>
-            {meetings.length} total · {filtered.length} shown
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-          <button onClick={() => refetch()} style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(107,70,255,0.15)", borderRadius: "10px", width: "38px", height: "38px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "var(--text-muted)" }} title="Refresh">
-            <RefreshCw size={15} />
-          </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.6rem 1.1rem", background: "linear-gradient(135deg, #6B46FF, #9333EA)", border: "none", borderRadius: "11px", color: "white", fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 600, fontSize: "0.875rem", cursor: "pointer", boxShadow: "0 4px 16px rgba(107,70,255,0.35)" }}
-          >
-            <Plus size={15} /> New Meeting
-          </button>
-        </div>
-      </div>
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Breadcrumb Navigation */}
+      <Breadcrumb
+        items={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Meetings", href: "/meetings", isActive: true },
+        ]}
+      />
 
-      {/* ── Filters ─────────────────────────────────────────────────── */}
-      <div className="animate-fade-up delay-100" style={{ display: "flex", gap: "0.75rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
-        {/* Search */}
-        <div style={{ position: "relative", flex: "1", minWidth: "200px" }}>
-          <Search size={14} style={{ position: "absolute", left: "0.875rem", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", pointerEvents: "none" }} />
-          <input
-            type="text"
-            placeholder="Search meetings…"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(107,70,255,0.15)", borderRadius: "10px", padding: "0.6rem 1rem 0.6rem 2.25rem", color: "var(--text-primary)", fontSize: "0.875rem", outline: "none" }}
-          />
-        </div>
-        {/* Status filter */}
-        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-          {STATUS_FILTERS.map((f) => (
-            <button
-              key={f.value}
-              onClick={() => setStatusFilter(f.value)}
-              style={{
-                padding: "0.5rem 0.9rem",
-                borderRadius: "999px",
-                border: statusFilter === f.value ? "1px solid rgba(107,70,255,0.5)" : "1px solid rgba(107,70,255,0.15)",
-                background: statusFilter === f.value ? "rgba(107,70,255,0.2)" : "rgba(255,255,255,0.04)",
-                color: statusFilter === f.value ? "var(--color-brand-light)" : "var(--text-secondary)",
-                fontSize: "0.8rem",
-                fontWeight: statusFilter === f.value ? 600 : 400,
-                cursor: "pointer",
-                transition: "all 150ms ease",
-              }}
+      {/* Top Bar / Header */}
+      <BlurFade delay={0.02} inView={false}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold font-serif text-[var(--text-primary)] tracking-tight flex items-center gap-3">
+              Meetings
+              <span className="inline-flex items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
+                {meetings.length}
+              </span>
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">
+              Browse, search, and manage executive recordings and AI intelligence
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              className="gap-1.5 border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-amber-500/10"
+              title="Refresh meetings list"
             >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin text-amber-500" : ""}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </Button>
 
-      {/* ── Content ─────────────────────────────────────────────────── */}
+            <Button
+              onClick={() => setShowCreate(true)}
+              className="gap-2 bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#881337] hover:to-[#92400e] text-white font-semibold shadow-lg shadow-red-950/30 cursor-pointer active:scale-[0.98]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Meeting</span>
+            </Button>
+          </div>
+        </div>
+      </BlurFade>
+
+      {/* Filters, Search & View Modes */}
+      <BlurFade delay={0.06} inView={false}>
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-md shadow-sm">
+          {/* Search Input */}
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-muted)] pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Search meetings by title or description..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm h-9"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Status Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
+            {STATUS_FILTERS.map((f) => {
+              const isSelected = statusFilter === f.value;
+              return (
+                <button
+                  key={f.value}
+                  onClick={() => setStatusFilter(f.value)}
+                  className={`relative rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    isSelected
+                      ? "text-white"
+                      : "bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-amber-500/10 border border-[var(--border-color)]"
+                  }`}
+                >
+                  {isSelected && (
+                    <motion.div
+                      layoutId="meeting-status-filter-pill"
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
+                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10">{f.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* View Mode Switcher */}
+          <div className="flex items-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-input)] p-0.5 self-end md:self-auto relative">
+            <button
+              onClick={() => setViewMode("grid")}
+              className={`relative rounded-md p-1.5 transition-colors cursor-pointer ${
+                viewMode === "grid"
+                  ? "text-white"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+              title="Grid view"
+            >
+              {viewMode === "grid" && (
+                <motion.div
+                  layoutId="meetings-viewmode-pill"
+                  className="absolute inset-0 rounded-md bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
+                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                />
+              )}
+              <LayoutGrid className="h-4 w-4 relative z-10" />
+            </button>
+            <button
+              onClick={() => setViewMode("list")}
+              className={`relative rounded-md p-1.5 transition-colors cursor-pointer ${
+                viewMode === "list"
+                  ? "text-white"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+              title="List view"
+            >
+              {viewMode === "list" && (
+                <motion.div
+                  layoutId="meetings-viewmode-pill"
+                  className="absolute inset-0 rounded-md bg-gradient-to-r from-[#9b2c2c] to-[#b45309] shadow-sm"
+                  transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                />
+              )}
+              <List className="h-4 w-4 relative z-10" />
+            </button>
+          </div>
+        </div>
+      </BlurFade>
+
+      {/* Main Content Area */}
       {isLoading ? (
-        <div style={{ display: "flex", justifyContent: "center", padding: "4rem" }}>
-          <Loader2 size={28} color="#6B46FF" style={{ animation: "spin 0.8s linear infinite" }} />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <SkeletonMeetingCard key={i} />
+          ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "5rem 2rem" }}>
-          <div style={{ width: "60px", height: "60px", borderRadius: "18px", background: "rgba(107,70,255,0.1)", border: "1px solid rgba(107,70,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem" }}>
-            <Video size={26} color="#6B46FF" />
-          </div>
-          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 600, color: "var(--text-primary)", fontSize: "1rem", margin: "0 0 0.4rem" }}>
-            {searchTerm || statusFilter ? "No meetings match your filter" : "No meetings yet"}
-          </p>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: "0 0 1.5rem" }}>
-            {searchTerm || statusFilter ? "Try adjusting your search or filter" : "Create your first meeting to get started"}
-          </p>
-          {!searchTerm && !statusFilter && (
-            <button onClick={() => setShowCreate(true)} style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", padding: "0.65rem 1.25rem", background: "linear-gradient(135deg, #6B46FF, #9333EA)", border: "none", borderRadius: "10px", color: "white", fontWeight: 600, fontSize: "0.875rem", cursor: "pointer" }}>
-              <Plus size={15} /> Create Meeting
-            </button>
-          )}
+        <div className="py-8">
+          <EmptyState
+            variant={searchTerm || statusFilter ? "search" : "default"}
+            icon={<Video className="h-8 w-8 text-amber-500" />}
+            title={
+              searchTerm || statusFilter
+                ? "No meetings match your criteria"
+                : "No meetings recorded yet"
+            }
+            description={
+              searchTerm || statusFilter
+                ? "Try adjusting your search terms or clearing status filters to find what you're looking for."
+                : "Create your first meeting shell or upload an audio/video recording to generate transcripts and AI intelligence."
+            }
+            action={
+              searchTerm || statusFilter
+                ? {
+                    label: "Clear Filters",
+                    onClick: () => {
+                      setSearchTerm("");
+                      setStatusFilter("");
+                    },
+                    variant: "outline",
+                  }
+                : {
+                    label: "Create First Meeting",
+                    onClick: () => setShowCreate(true),
+                    icon: <Plus className="h-4 w-4" />,
+                    variant: "default",
+                  }
+            }
+          />
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
-          {filtered.map((meeting, i) => (
-            <div
-              key={meeting.id}
-              className={`animate-fade-up`}
-              style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(107,70,255,0.1)",
-                borderRadius: "14px",
-                padding: "1.1rem 1.25rem",
-                display: "flex",
-                alignItems: "center",
-                gap: "1rem",
-                cursor: "pointer",
-                transition: "all 150ms ease",
-                animationDelay: `${i * 40}ms`,
-              }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.background = "rgba(107,70,255,0.06)"; (e.currentTarget as HTMLDivElement).style.borderColor = "rgba(107,70,255,0.2)"; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.background = "rgba(255,255,255,0.03)"; (e.currentTarget as HTMLDivElement).style.borderColor = "rgba(107,70,255,0.1)"; }}
-              onClick={() => router.push(`/meetings/${meeting.id}`)}
+        <AnimatePresence mode="wait">
+          {viewMode === "grid" ? (
+            /* Grid Presentation */
+            <motion.div
+              key="meetings-grid-view"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
             >
-              {/* Icon */}
-              <div style={{ width: "42px", height: "42px", borderRadius: "12px", background: "rgba(107,70,255,0.12)", border: "1px solid rgba(107,70,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <Video size={18} color="#A78BFA" />
-              </div>
-
-              {/* Info */}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.2rem" }}>
-                  <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 600, fontSize: "0.9rem", color: "var(--text-primary)", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {meeting.title}
-                  </p>
-                  {getStatusBadge(meeting.status)}
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-                  {meeting.description && (
-                    <p style={{ color: "var(--text-muted)", fontSize: "0.78rem", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "300px" }}>{meeting.description}</p>
-                  )}
-                  <span style={{ color: "var(--text-muted)", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "0.3rem", flexShrink: 0 }}>
-                    <Calendar size={11} />{new Date(meeting.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                  </span>
-                  {meeting.file_size && <span style={{ color: "var(--text-muted)", fontSize: "0.75rem", flexShrink: 0 }}>{formatFileSize(meeting.file_size)}</span>}
-                </div>
-                {/* Progress bar */}
-                {meeting.progress > 0 && meeting.progress < 100 && (
-                  <div style={{ marginTop: "0.5rem", height: "3px", background: "rgba(107,70,255,0.15)", borderRadius: "2px", maxWidth: "200px" }}>
-                    <div style={{ height: "100%", width: `${meeting.progress}%`, background: "linear-gradient(90deg, #6B46FF, #9333EA)", borderRadius: "2px", transition: "width 300ms ease" }} />
-                  </div>
-                )}
-              </div>
-
-              {/* Actions */}
-              <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
-                {!meeting.file_size && (
-                  <button
+              {filtered.map((meeting, index) => (
+                <BlurFade key={meeting.id} delay={0.03 * Math.min(index, 8)} inView={false}>
+                  <MeetingCard
+                    id={meeting.id}
+                    title={meeting.title}
+                    date={meeting.created_at}
+                    status={meeting.status}
+                    progress={meeting.progress}
+                    summaryPreview={meeting.description || undefined}
                     onClick={() => router.push(`/meetings/${meeting.id}`)}
-                    style={{ display: "flex", alignItems: "center", gap: "0.35rem", padding: "0.45rem 0.8rem", background: "rgba(107,70,255,0.15)", border: "1px solid rgba(107,70,255,0.3)", borderRadius: "8px", color: "var(--color-brand-light)", fontSize: "0.78rem", fontWeight: 600, cursor: "pointer" }}
-                    title="Upload file"
                   >
-                    <Upload size={13} /> Upload
-                  </button>
-                )}
-                <button
-                  onClick={() => handleDelete(meeting.id)}
-                  disabled={deletingId === meeting.id}
-                  style={{ background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: "8px", width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", cursor: deletingId === meeting.id ? "not-allowed" : "pointer", color: "#F87171", opacity: deletingId === meeting.id ? 0.5 : 1 }}
-                  title="Delete"
-                >
-                  {deletingId === meeting.id ? <Loader2 size={13} style={{ animation: "spin 0.8s linear infinite" }} /> : <Trash2 size={13} />}
-                </button>
-                <div style={{ display: "flex", alignItems: "center", color: "var(--text-muted)" }}>
-                  <ChevronRight size={16} />
-                </div>
+                    <div className="mt-3 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                      {!meeting.file_size ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setUploadMeeting(meeting);
+                          }}
+                        >
+                          <Upload className="h-3 w-3" />
+                          Upload File
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-[var(--text-muted)] font-mono">
+                          {formatFileSize(meeting.file_size)}
+                        </span>
+                      )}
+
+                      <button
+                        onClick={(e) => handleDelete(meeting.id, e)}
+                        disabled={deletingId === meeting.id}
+                        className="rounded-md p-1 text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Delete meeting"
+                      >
+                        {deletingId === meeting.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </MeetingCard>
+                </BlurFade>
+              ))}
+            </motion.div>
+          ) : (
+            /* List / Table Presentation */
+            <motion.div
+              key="meetings-list-view"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-md shadow-sm"
+            >
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {filtered.map((meeting) => (
+                  <motion.div
+                    key={meeting.id}
+                    whileHover={{ x: 2 }}
+                    transition={{ duration: 0.15 }}
+                    onClick={() => router.push(`/meetings/${meeting.id}`)}
+                    className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 transition-colors hover:bg-amber-500/5 cursor-pointer"
+                  >
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5 sm:mt-0">
+                        <FileAudio className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-[#9b2c2c] dark:group-hover:text-amber-400 transition-colors truncate">
+                            {meeting.title}
+                          </h4>
+                          <MeetingStatusBadge status={meeting.status} size="sm" />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)] mt-1">
+                          {meeting.description && (
+                            <span className="truncate max-w-xs text-[var(--text-secondary)]">
+                              {meeting.description}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[var(--text-muted)] font-mono">
+                            <Calendar className="h-3 w-3" />
+                            {formatDate(meeting.created_at)}
+                          </span>
+                          {meeting.file_size && (
+                            <span className="text-[var(--text-muted)] font-mono">{formatFileSize(meeting.file_size)}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2.5 self-end sm:self-auto"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {!meeting.file_size && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15"
+                          onClick={() => setUploadMeeting(meeting)}
+                        >
+                          <Upload className="h-3 w-3" />
+                          Upload
+                        </Button>
+                      )}
+
+                      <button
+                        onClick={(e) => handleDelete(meeting.id, e)}
+                        disabled={deletingId === meeting.id}
+                        className="rounded-md p-1 text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        title="Delete meeting"
+                      >
+                        {deletingId === meeting.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+
+                      <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
+                    </div>
+                  </motion.div>
+                ))}
               </div>
-            </div>
-          ))}
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
 
-      {showCreate && <CreateMeetingModal onClose={() => setShowCreate(false)} onCreated={handleCreated} />}
+      {/* Modals */}
+      <AnimatePresence>
+        {showCreate && (
+          <CreateMeetingModal
+            onClose={() => setShowCreate(false)}
+            onCreated={handleCreated}
+          />
+        )}
+      </AnimatePresence>
 
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      <AnimatePresence>
+        {uploadMeeting && (
+          <UploadModal
+            meeting={uploadMeeting}
+            onClose={() => setUploadMeeting(null)}
+            onUploaded={() => {
+              queryClient.invalidateQueries({ queryKey: ["meetings"] });
+              refetch();
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+export default function MeetingsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-400">Loading meetings...</div>}>
+      <MeetingsContent />
+    </Suspense>
   );
 }
