@@ -28,10 +28,13 @@ from celery import Celery
 
 from backend.config import settings
 
+_broker_url = settings.CELERY_BROKER_URL or settings.REDIS_URL or "redis://localhost:6379/0"
+_result_backend = settings.CELERY_RESULT_BACKEND or settings.REDIS_URL or "redis://localhost:6379/0"
+
 celery_app = Celery(
     "plenary_ai",
-    broker=settings.CELERY_BROKER_URL,
-    backend=settings.CELERY_RESULT_BACKEND,
+    broker=_broker_url,
+    backend=_result_backend,
     include=["backend.tasks"],  # auto-discover task modules
 )
 
@@ -48,8 +51,10 @@ celery_app.conf.update(
     timezone="UTC",
     enable_utc=True,
 
+    # Routing: default queue is 'celery'
+    task_default_queue="celery",
+
     # Task time limits — pulled from settings so they can be tuned via env vars
-    # without a code change.  Set generously: real Whisper/OCR jobs are slow.
     task_soft_time_limit=settings.CELERY_TASK_SOFT_TIME_LIMIT,
     task_time_limit=settings.CELERY_TASK_TIME_LIMIT,
 
@@ -65,27 +70,32 @@ celery_app.conf.update(
     # Prefetch 1 task per worker process so long-running AI jobs don't starve
     # shorter tasks.
     worker_prefetch_multiplier=1,
+
+    # Auto-reconnect on startup without deprecation warnings
+    broker_connection_retry_on_startup=True,
 )
 
 # ---------------------------------------------------------------------------
 # SSL / TLS configuration for cloud Redis (Render Key Value / Upstash / AWS)
 # ---------------------------------------------------------------------------
-if settings.CELERY_BROKER_URL.startswith("rediss://"):
+if _broker_url.startswith("rediss://"):
     import ssl
     celery_app.conf.update(
         broker_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
+    )
+
+if _result_backend.startswith("rediss://"):
+    import ssl
+    celery_app.conf.update(
         redis_backend_use_ssl={"ssl_cert_reqs": ssl.CERT_NONE},
     )
 
 # ---------------------------------------------------------------------------
 # Windows: force solo pool to avoid billiard WinError 5 / semaphore errors.
-# The prefork pool spawns child processes using Windows semaphores, which
-# are blocked by many AV / security policies.  Solo pool runs everything
-# in-process — concurrency=1 but perfectly fine for development.
 # ---------------------------------------------------------------------------
 if sys.platform == "win32":
     celery_app.conf.update(
         worker_pool="solo",
-        # Soft time limits use SIGUSR1 which doesn't exist on Windows — disable.
         task_soft_time_limit=None,
     )
+

@@ -45,7 +45,8 @@ from backend.models.meeting_question import MeetingQuestion
 from backend.models.meeting_chunk import MeetingChunk
 from backend.models.user import User
 from backend.middleware.rate_limit import limiter
-from backend.tasks import process_meeting  # Celery task — must be imported here
+from backend.config import settings
+from backend.tasks import process_meeting, ping  # Celery tasks
 
 from backend.schemas.action_item import ActionItemUpdate, ActionItemResponse
 from backend.schemas.processing import (
@@ -64,6 +65,16 @@ from backend.schemas.processing import (
 
 router = APIRouter(prefix="/meetings", tags=["Processing"])
 logger = logging.getLogger(__name__)
+
+
+def _get_masked_broker_url() -> str:
+    url = settings.CELERY_BROKER_URL or settings.REDIS_URL or ""
+    if "@" in url:
+        proto = url.split("://")[0]
+        host = url.split("@")[-1]
+        return f"{proto}://***:***@{host}"
+    return url
+
 
 
 # ---------------------------------------------------------------------------
@@ -162,18 +173,102 @@ async def enqueue_processing(
     await db_commit(db)
     await db_refresh(db, meeting)
 
-    task = process_meeting.delay(meeting_id)
-
+    broker_masked = _get_masked_broker_url()
     logger.info(
-        "User %d enqueued meeting %d for processing (task_id=%s)",
-        current_user.id, meeting_id, task.id,
+        "[CELERY_PUBLISH] Enqueuing task='%s' meeting_id=%d queue='celery' broker='%s'",
+        process_meeting.name,
+        meeting_id,
+        broker_masked,
     )
+    try:
+        task = process_meeting.delay(meeting_id)
+        logger.info(
+            "[CELERY_PUBLISHED] SUCCESS: task_id=%s task_name='%s' meeting_id=%d queue='celery'",
+            task.id,
+            process_meeting.name,
+            meeting_id,
+        )
+    except Exception as exc:
+        logger.error(
+            "[CELERY_PUBLISH_FAILED] ERROR: Could not enqueue task='%s' meeting_id=%d to broker='%s': %s",
+            process_meeting.name,
+            meeting_id,
+            broker_masked,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Background processing broker unavailable: {exc}",
+        )
+
     return ProcessEnqueueResponse(
         meeting_id=meeting_id,
         task_id=task.id,
         status=MeetingStatus(meeting.status),
         message="Meeting processing enqueued",
     )
+
+
+@router.post(
+    "/test-celery-ping",
+    status_code=status.HTTP_200_OK,
+    summary="Trigger safe Celery ping test task",
+)
+async def trigger_celery_ping() -> dict:
+    """
+    Publish backend.tasks.ping to Redis broker without running any GPU tasks or touching meetings.
+    Used for verifying FastAPI -> Redis -> Local Celery Worker connectivity.
+    """
+    broker_masked = _get_masked_broker_url()
+    logger.info(
+        "[CELERY_PING_PUBLISH] Enqueuing task='%s' queue='celery' broker='%s'",
+        ping.name,
+        broker_masked,
+    )
+    try:
+        task = ping.delay()
+        logger.info(
+            "[CELERY_PING_PUBLISHED] SUCCESS: task_id=%s task_name='%s' queue='celery'",
+            task.id,
+            ping.name,
+        )
+        return {
+            "status": "enqueued",
+            "task_id": task.id,
+            "task_name": ping.name,
+            "queue": "celery",
+            "broker_host": broker_masked,
+            "message": "Ping task published to Redis. Check your local Celery worker terminal for 'Task backend.tasks.ping[...] received'",
+        }
+    except Exception as exc:
+        logger.error(
+            "[CELERY_PING_FAILED] Error publishing to broker='%s': %s",
+            broker_masked,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Failed to publish ping task to Redis: {exc}",
+        )
+
+
+@router.get(
+    "/test-celery-ping/{task_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Check result of Celery ping test task",
+)
+async def get_celery_ping_status(task_id: str) -> dict:
+    """Check if the local worker executed the ping task and returned 'pong'."""
+    from backend.celery_app import celery_app
+    res = celery_app.AsyncResult(task_id)
+    return {
+        "task_id": task_id,
+        "state": res.state,
+        "ready": res.ready(),
+        "result": res.result if res.ready() and not isinstance(res.result, Exception) else (str(res.result) if isinstance(res.result, Exception) else None),
+    }
 
 
 @router.get(
@@ -263,12 +358,36 @@ async def retry_processing(
     await db_commit(db)
     await db_refresh(db, meeting)
 
-    task = process_meeting.delay(meeting_id)
-
+    broker_masked = _get_masked_broker_url()
     logger.info(
-        "User %d retried meeting %d (retry_count=%d task_id=%s)",
-        current_user.id, meeting_id, new_retry_count, task.id,
+        "[CELERY_RETRY_PUBLISH] Enqueuing task='%s' meeting_id=%d retry=%d queue='celery' broker='%s'",
+        process_meeting.name,
+        meeting_id,
+        new_retry_count,
+        broker_masked,
     )
+    try:
+        task = process_meeting.delay(meeting_id)
+        logger.info(
+            "[CELERY_RETRY_PUBLISHED] SUCCESS: task_id=%s task_name='%s' meeting_id=%d retry=%d queue='celery'",
+            task.id,
+            process_meeting.name,
+            meeting_id,
+            new_retry_count,
+        )
+    except Exception as exc:
+        logger.error(
+            "[CELERY_RETRY_PUBLISH_FAILED] ERROR: Could not retry task='%s' meeting_id=%d: %s",
+            process_meeting.name,
+            meeting_id,
+            exc,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Background processing broker unavailable: {exc}",
+        )
+
     return RetryResponse(
         meeting_id=meeting_id,
         task_id=task.id,
@@ -276,6 +395,7 @@ async def retry_processing(
         retry_count=new_retry_count,
         message=f"Meeting retry #{new_retry_count} enqueued",
     )
+
 
 
 @router.get(

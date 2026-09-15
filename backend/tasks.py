@@ -375,5 +375,6 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
 @celery_app.task(name="backend.tasks.ping")
 def ping() -> str:
     """Safe lightweight healthcheck task for verifying Celery worker connectivity."""
+    logger.info("[PING_TASK] Celery worker received and executed ping successfully.")
     return "pong"
 
