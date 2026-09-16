@@ -106,8 +106,8 @@ def _authenticate_ws(token: Optional[str], meeting_id: int) -> Optional[User]:
         if not user:
             return None
 
-        meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
-        if not meeting or meeting.uploaded_by != user.id:
+        is_admin = getattr(user, "role", "user") == "admin" or getattr(user, "is_admin", False)
+        if not meeting or (meeting.uploaded_by != user.id and not is_admin):
             return None
 
         return user

@@ -10,6 +10,7 @@ Keeping them separate means we never accidentally expose fields like
 """
 
 from datetime import datetime
+from typing import Optional
 from pydantic import BaseModel, EmailStr, ConfigDict
 
 
@@ -41,8 +42,16 @@ class UserResponse(BaseModel):
     id: int
     full_name: str
     email: EmailStr
+    role: str = "user"
+    is_admin: bool = False
     created_at: datetime
 
     # Allows Pydantic to read data directly from a SQLAlchemy model
     # instance (e.g. `UserResponse.model_validate(user_obj)`), not just dicts.
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserRoleUpdate(BaseModel):
+    """Payload for PATCH /admin/users/{user_id}/role."""
+    role: str  # "user" or "admin"
+

@@ -72,7 +72,8 @@ async def _stream_processing_events(
         if not meeting:
             yield f"event: ERROR\ndata: {json.dumps({'error': 'Meeting not found'})}\n\n"
             return
-        if meeting.uploaded_by != user.id:
+        is_admin = getattr(user, "role", "user") == "admin" or getattr(user, "is_admin", False)
+        if meeting.uploaded_by != user.id and not is_admin:
             yield f"event: ERROR\ndata: {json.dumps({'error': 'Not authorized'})}\n\n"
             return
     finally:

@@ -88,7 +88,10 @@ export default function LoginForm() {
 
             {/* Error Banner */}
             {generalError && (
-              <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 p-3 text-center text-xs font-medium text-rose-700 dark:text-rose-200 flex items-center justify-center gap-2">
+              <div
+                role="alert"
+                className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/10 dark:bg-rose-950/50 p-3.5 text-center text-xs font-medium text-rose-700 dark:text-rose-300 flex items-center justify-center gap-2.5 shadow-sm animate-in fade-in slide-in-from-top-1 duration-200"
+              >
                 <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span>{generalError}</span>
               </div>
@@ -114,9 +117,10 @@ export default function LoginForm() {
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
+                      if (generalError) setGeneralError("");
                     }}
                     className={`w-full h-11 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
-                      errors.email
+                      errors.email || generalError
                         ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
                         : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
                     } pl-10 pr-4 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}
@@ -145,9 +149,10 @@ export default function LoginForm() {
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
+                      if (generalError) setGeneralError("");
                     }}
                     className={`w-full h-11 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
-                      errors.password
+                      errors.password || generalError
                         ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
                         : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
                     } pl-10 pr-10 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:bg-white dark:focus:bg-stone-900 focus:ring-2 transition-all shadow-inner`}

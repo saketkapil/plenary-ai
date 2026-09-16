@@ -90,7 +90,10 @@ export default function RegisterForm() {
 
             {/* Error Banner */}
             {generalError && (
-              <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 p-3 text-center text-xs font-medium text-rose-700 dark:text-rose-200 flex items-center justify-center gap-2">
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 dark:bg-rose-950/50 p-3.5 text-center text-xs font-medium text-rose-700 dark:text-rose-300 flex items-center justify-center gap-2.5 shadow-sm animate-in fade-in slide-in-from-top-1 duration-200"
+              >
                 <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span>{generalError}</span>
               </div>
@@ -116,6 +119,7 @@ export default function RegisterForm() {
                     onChange={(e) => {
                       setFullName(e.target.value);
                       if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: "" }));
+                      if (generalError) setGeneralError("");
                     }}
                     className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.fullName
@@ -147,6 +151,7 @@ export default function RegisterForm() {
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
+                      if (generalError) setGeneralError("");
                     }}
                     className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.email
@@ -178,6 +183,7 @@ export default function RegisterForm() {
                     onChange={(e) => {
                       setPassword(e.target.value);
                       if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
+                      if (generalError) setGeneralError("");
                     }}
                     className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.password
@@ -218,6 +224,7 @@ export default function RegisterForm() {
                       setConfirmPassword(e.target.value);
                       if (errors.confirmPassword)
                         setErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                      if (generalError) setGeneralError("");
                     }}
                     className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.confirmPassword

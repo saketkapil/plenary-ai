@@ -48,7 +48,8 @@ async def get_meeting_intelligence(
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
 
-    if meeting.uploaded_by != current_user.id:
+    is_admin = getattr(current_user, "role", "user") == "admin" or getattr(current_user, "is_admin", False)
+    if meeting.uploaded_by != current_user.id and not is_admin:
         raise HTTPException(status_code=403, detail="Not authorized to access this meeting")
 
     # Use request body options or defaults

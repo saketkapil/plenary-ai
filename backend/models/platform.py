@@ -58,11 +58,10 @@ class TokenUsage(Base):
 
     id = Column(Integer, primary_key=True)
     meeting_id = Column(Integer, nullable=False)
-    model_name = Column(String(100), nullable=False)
-    prompt_tokens = Column(Integer, default=0)
-    completion_tokens = Column(Integer, default=0)
-    total_tokens = Column(Integer, default=0)
-    created_at = Column(DateTime, default=func.now())
+    agent = Column(String(100), nullable=True)
+    model = Column(String(100), nullable=True)
+    tokens = Column(Integer, default=0)
+    timestamp = Column(DateTime, default=func.now())
 
 
 class AICost(Base):
@@ -71,11 +70,12 @@ class AICost(Base):
 
     id = Column(Integer, primary_key=True)
     meeting_id = Column(Integer, nullable=False)
-    model_name = Column(String(100), nullable=False)
-    prompt_cost = Column(Float, default=0.0)
-    completion_cost = Column(Float, default=0.0)
-    total_cost = Column(Float, default=0.0)
-    created_at = Column(DateTime, default=func.now())
+    user_id = Column(Integer, nullable=True)
+    model = Column(String(100), nullable=True)
+    tokens = Column(Integer, default=0)
+    cost = Column(Float, default=0.0)
+    latency = Column(Float, default=0.0)
+    timestamp = Column(DateTime, default=func.now())
 
 
 class GuardrailEvent(Base):

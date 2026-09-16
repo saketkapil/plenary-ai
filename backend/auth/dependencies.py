@@ -50,3 +50,20 @@ async def get_current_user(
         raise credentials_exception
 
     return user
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """
+    Reusable dependency that requires the current user to have admin privileges.
+
+    Checks both `role == 'admin'` (Phase 6) and `is_admin == True` (Phase 5
+    backward compatibility). Raises 403 Forbidden for non-admin users.
+    """
+    is_admin = getattr(current_user, "role", "user") == "admin" or getattr(current_user, "is_admin", False)
+    if not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required",
+        )
+    return current_user
+

@@ -52,9 +52,26 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       if (typeof window !== "undefined") {
+        const url = error.config?.url || "";
+        const pathname = window.location.pathname || "";
+        const isAuthRequest =
+          url.includes("/login") ||
+          url.includes("/register") ||
+          url.includes("/auth/login") ||
+          url.includes("/auth/register");
+        const isAuthPage =
+          pathname.startsWith("/login") ||
+          pathname.startsWith("/register") ||
+          pathname.startsWith("/forgot-password");
+
+        // Clear invalid token cookies/storage
         deleteCookie("planery_token");
         sessionStorage.removeItem("planery_user");
-        window.location.href = "/login";
+
+        // Only redirect to /login if user is on a protected route and session expired
+        if (!isAuthRequest && !isAuthPage) {
+          window.location.href = "/login";
+        }
       }
     }
     return Promise.reject(error);

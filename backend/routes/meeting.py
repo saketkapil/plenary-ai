@@ -120,7 +120,8 @@ async def _get_owned_meeting_or_404(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Meeting not found"
         )
-    if meeting.uploaded_by != current_user.id:
+    is_admin = getattr(current_user, "role", "user") == "admin" or getattr(current_user, "is_admin", False)
+    if meeting.uploaded_by != current_user.id and not is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to access this meeting",

@@ -72,7 +72,7 @@ def _get_chat_service() -> ChatService:
 # Shared validation helper (runs synchronously in a thread)
 # ---------------------------------------------------------------------------
 
-def _validate_and_chat(meeting_id: int, question: str, user_id: int):
+def _validate_and_chat(meeting_id: int, question: str, user_id: int, is_admin: bool = False):
     """
     Validate ownership + processing status, then run the RAG pipeline.
 
@@ -91,7 +91,7 @@ def _validate_and_chat(meeting_id: int, question: str, user_id: int):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Meeting not found",
             )
-        if meeting.uploaded_by != user_id:
+        if meeting.uploaded_by != user_id and not is_admin:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not authorized to access this meeting",
@@ -178,9 +178,10 @@ async def chat_with_meeting(
     blocking the async event loop.
     """
     loop = asyncio.get_event_loop()
+    is_admin = getattr(current_user, "role", "user") == "admin" or getattr(current_user, "is_admin", False)
     result = await loop.run_in_executor(
         None,
-        lambda: _validate_and_chat(meeting_id, request.question, current_user.id),
+        lambda: _validate_and_chat(meeting_id, request.question, current_user.id, is_admin=is_admin),
     )
 
     logger.info(
@@ -230,9 +231,10 @@ async def stream_chat_with_meeting(
     the full answer as a single token event followed by a [DONE] event.
     """
     loop = asyncio.get_event_loop()
+    is_admin = getattr(current_user, "role", "user") == "admin" or getattr(current_user, "is_admin", False)
     result = await loop.run_in_executor(
         None,
-        lambda: _validate_and_chat(meeting_id, request.question, current_user.id),
+        lambda: _validate_and_chat(meeting_id, request.question, current_user.id, is_admin=is_admin),
     )
 
     logger.info(
