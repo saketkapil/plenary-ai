@@ -37,4 +37,5 @@ or follow-up action mentioned.
 3. No action items in transcript → return action_items as [].
 4. Deduplicate: same task mentioned twice → include once.
 5. total must equal len(action_items).
+6. Do NOT use markdown bold asterisks (**) in task descriptions. Return plain text.
 """

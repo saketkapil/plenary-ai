@@ -31,7 +31,7 @@ export default function AdminDashboardPage() {
 
   const fetchData = useCallback(async (isManualRefresh = false) => {
     if (isManualRefresh) setRefreshing(true);
-    else if (!stats) setLoading(true);
+    else setLoading(true);
     setError(null);
     setHealthLoading(true);
 
@@ -61,7 +61,7 @@ export default function AdminDashboardPage() {
 
     try {
       const [statsErr, healthErr] = await Promise.all([statsPromise, healthPromise]);
-      if (statsErr && healthErr && !stats) {
+      if (statsErr && healthErr) {
         setError(getErrorMessage(statsErr));
       }
     } catch (err: unknown) {
@@ -70,7 +70,7 @@ export default function AdminDashboardPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [stats]);
+  }, []);
 
   useEffect(() => {
     fetchData();

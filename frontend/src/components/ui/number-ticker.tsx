@@ -133,29 +133,41 @@ const CountUp = ({ start, end, duration, decimals, delay }: CountUpProps) => {
   const [count, setCount] = React.useState(start);
 
   React.useEffect(() => {
+    let animId: number;
     const timeoutId = setTimeout(() => {
-      const startTime = Date.now();
-      const endTime = startTime + duration * 1000;
+      const startTime = performance.now();
+      const durationMs = duration * 1000;
 
-      const timer = setInterval(() => {
-        const now = Date.now();
-        const progress = Math.min((now - startTime) / (duration * 1000), 1);
-
-        const current = start + (end - start) * progress;
+      const step = (now: number) => {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / durationMs, 1);
+        // Smooth quadratic ease-out curve
+        const easeOut = 1 - Math.pow(1 - progress, 2);
+        const current = start + (end - start) * easeOut;
         setCount(parseFloat(current.toFixed(decimals)));
 
-        if (progress === 1) {
-          clearInterval(timer);
+        if (progress < 1) {
+          animId = requestAnimationFrame(step);
         }
-      }, 16); // ~60fps
+      };
 
-      return () => clearInterval(timer);
+      animId = requestAnimationFrame(step);
     }, delay * 1000);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      clearTimeout(timeoutId);
+      if (animId) cancelAnimationFrame(animId);
+    };
   }, [start, end, duration, decimals, delay]);
 
-  return <>{count.toLocaleString()}</>;
+  return (
+    <>
+      {count.toLocaleString(undefined, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      })}
+    </>
+  );
 };
 
 export { NumberTicker };

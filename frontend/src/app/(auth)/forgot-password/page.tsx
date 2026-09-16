@@ -7,11 +7,11 @@ export default function ForgotPasswordPage() {
   return (
     <div className="animate-fade-up w-full max-w-[440px] flex flex-col justify-center">
       {/* Outer Executive Card Container with Light & Dark Shadows */}
-      <div className="w-full rounded-2xl p-[1px] bg-gradient-to-b from-amber-600/20 via-amber-200/50 to-stone-200/60 dark:from-amber-500/30 dark:via-stone-800/60 dark:to-stone-800/20 shadow-[0_20px_50px_rgba(180,83,9,0.07),0_4px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_16px_50px_rgba(0,0,0,0.6),0_0_30px_rgba(185,28,28,0.12)] transition-colors">
+      <div className="w-full rounded-2xl p-[1px] bg-gradient-to-b from-amber-600/20 via-amber-200/50 to-stone-200/60 dark:from-amber-500/25 dark:via-white/10 dark:to-white/5 shadow-[0_20px_50px_rgba(180,83,9,0.07),0_4px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_16px_50px_rgba(0,0,0,0.8),0_0_30px_rgba(217,119,6,0.10)] transition-colors">
         {/* Glass Card Surface */}
-        <div className="relative rounded-[15px] bg-white/95 dark:bg-[#171412]/95 backdrop-blur-2xl border border-[#f5e8d2] dark:border-stone-800/80 p-7 sm:p-9 flex flex-col justify-between overflow-hidden shadow-2xl text-center transition-colors">
+        <div className="relative rounded-[15px] bg-white/95 dark:bg-[#11141e]/95 backdrop-blur-2xl border border-[#f5e8d2] dark:border-white/10 p-7 sm:p-9 flex flex-col justify-between overflow-hidden shadow-2xl text-center transition-colors">
           {/* Subtle Top Radial Glow */}
-          <div className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 h-28 w-64 rounded-full bg-amber-500/10 dark:bg-amber-600/10 blur-2xl" />
+          <div className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 h-28 w-64 rounded-full bg-amber-500/10 dark:bg-amber-500/15 blur-2xl" />
 
           <div>
             {/* Plenary AI Executive Brand Mark */}

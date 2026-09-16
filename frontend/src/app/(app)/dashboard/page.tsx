@@ -170,11 +170,11 @@ export default function DashboardPage() {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [retryingId, setRetryingId] = useState<number | null>(null);
 
-  // Filter processing meetings
+  // Filter processing meetings (exclude created/blank meetings)
   const processingMeetings = meetings.filter((m) =>
     ["processing", "queued", "transcribing", "diarizing", "embedding", "uploaded", "ocr_processing", "chunking"].includes(
       m.status?.toLowerCase()
-    )
+    ) && m.status?.toLowerCase() !== "created" && Boolean(m.file_key || m.status?.toLowerCase() !== "uploaded")
   );
 
   // Handle retry

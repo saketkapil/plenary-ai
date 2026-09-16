@@ -239,7 +239,7 @@ export default function Sidebar() {
               <span className="font-serif font-bold text-base tracking-wide text-gradient-brand leading-none">
                 Plenary AI
               </span>
-              <span className="text-[9px] uppercase tracking-[0.2em] text-amber-500/80 dark:text-amber-400/80 font-semibold mt-1 font-mono">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-amber-700/90 dark:text-amber-400/80 font-bold mt-1 font-mono">
                 Executive Suite
               </span>
             </div>
@@ -319,10 +319,10 @@ export default function Sidebar() {
                   <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[var(--bg-sidebar)] shadow-xs" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[var(--text-primary)] truncate group-hover:text-amber-200 transition-colors">
+                  <p className="text-xs font-bold text-[var(--text-primary)] truncate group-hover:text-amber-800 dark:group-hover:text-amber-200 transition-colors">
                     {user?.full_name || "Plenary User"}
                   </p>
-                  <p className="text-[10px] text-[var(--text-muted)] truncate">
+                  <p className="text-[10px] text-stone-600 dark:text-stone-400 truncate">
                     {user?.email}
                   </p>
                 </div>

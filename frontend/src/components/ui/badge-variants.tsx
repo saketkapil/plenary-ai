@@ -18,6 +18,8 @@ const badgeVariants = cva(
         ghost:
           "text-[var(--text-muted)] hover:bg-amber-500/10 hover:text-[var(--text-primary)]",
         // Meeting status variants
+        created:
+          "border border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300 shadow-[0_0_10px_rgba(148,163,184,0.10)]",
         completed:
           "border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.15)]",
         processing:
@@ -88,6 +90,7 @@ function Badge({
     pulse;
 
   const dotColors: Partial<Record<NonNullable<VariantProps<typeof badgeVariants>["variant"]>, string>> = {
+    created: "bg-slate-400",
     completed: "bg-emerald-400",
     processing: "bg-amber-400",
     failed: "bg-rose-400",
@@ -149,9 +152,16 @@ export function MeetingStatusBadge({
   pulse?: boolean;
   className?: string;
 }) {
-  const normalized = status.toLowerCase();
+  const normalized = (status || "").toLowerCase();
 
   switch (normalized) {
+    case "created":
+    case "pending":
+      return (
+        <Badge variant="created" size={size} dot={dot ?? true} pulse={false} className={className}>
+          Created
+        </Badge>
+      );
     case "completed":
     case "summary_ready":
     case "embedding_complete":

@@ -34,6 +34,7 @@ import { motion, AnimatePresence } from "motion/react";
 // ── Status Filter Options ──────────────────────────────────────────────────────
 const STATUS_FILTERS = [
   { value: "", label: "All Meetings" },
+  { value: "created", label: "Created (Blank)" },
   { value: "completed", label: "Completed" },
   { value: "processing", label: "In Progress" },
   { value: "uploaded", label: "Uploaded" },
@@ -75,6 +76,9 @@ function UploadModal({
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [loadedBytes, setLoadedBytes] = useState(0);
+  const [totalBytes, setTotalBytes] = useState(0);
+  const [uploadStage, setUploadStage] = useState<"idle" | "uploading" | "server_processing">("idle");
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -94,26 +98,45 @@ function UploadModal({
     }
     setError("");
     setFile(f);
+    setProgress(0);
+    setLoadedBytes(0);
+    setTotalBytes(f.size);
+    setUploadStage("idle");
   };
 
   const handleUpload = async () => {
     if (!file) return;
     setUploading(true);
     setError("");
+    setProgress(0);
+    setLoadedBytes(0);
+    setTotalBytes(file.size);
+    setUploadStage("uploading");
+
     const form = new FormData();
     form.append("file", file);
     try {
       await api.post(`/meetings/${meeting.id}/upload`, form, {
         headers: { "Content-Type": "multipart/form-data" },
         onUploadProgress: (e) => {
-          if (e.total) setProgress(Math.round((e.loaded / e.total) * 100));
+          if (e.total) {
+            const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+            setProgress(pct);
+            setLoadedBytes(e.loaded);
+            setTotalBytes(e.total);
+            if (pct >= 100) {
+              setUploadStage("server_processing");
+            }
+          }
         },
       });
+      setUploadStage("server_processing");
       onUploaded();
       onClose();
     } catch (err) {
       setError(getErrorMessage(err));
       setUploading(false);
+      setUploadStage("idle");
     }
   };
 
@@ -160,17 +183,20 @@ function UploadModal({
 
         {/* Drop Zone */}
         <div
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => !uploading && fileInputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
+            if (uploading) return;
             const f = e.dataTransfer.files[0];
             if (f) handleFile(f);
           }}
-          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 mb-4 ${
-            file
-              ? "border-amber-500/60 bg-amber-500/10"
-              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-amber-500/40 hover:bg-amber-500/5"
+          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all duration-200 mb-4 ${
+            uploading
+              ? "opacity-60 cursor-not-allowed border-amber-500/40 bg-amber-500/5"
+              : file
+              ? "border-amber-500/60 bg-amber-500/10 cursor-pointer"
+              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-amber-500/40 hover:bg-amber-500/5 cursor-pointer"
           }`}
         >
           <Upload className={`h-8 w-8 mb-2 ${file ? "text-amber-500" : "text-[var(--text-muted)]"}`} />
@@ -192,6 +218,7 @@ function UploadModal({
             type="file"
             accept=".mp3,.wav,.mp4,.m4a,.pdf,audio/*,video/mp4"
             className="hidden"
+            disabled={uploading}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) handleFile(f);
@@ -201,16 +228,36 @@ function UploadModal({
 
         {/* Upload Progress Bar */}
         {uploading && (
-          <div className="space-y-1.5 mb-4">
-            <div className="flex justify-between text-xs font-medium text-[var(--text-secondary)]">
-              <span>Uploading to cloud storage...</span>
-              <span className="text-amber-500 font-bold font-mono">{progress}%</span>
+          <div className="space-y-2 mb-4 p-3 rounded-xl border border-amber-500/25 bg-amber-500/5 shadow-inner">
+            <div className="flex justify-between items-center text-xs font-semibold">
+              <span className="text-[var(--text-primary)] flex items-center gap-1.5 truncate max-w-[240px]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500 flex-shrink-0" />
+                {uploadStage === "server_processing" || progress >= 100
+                  ? "Upload Complete • Initiating AI..."
+                  : `Uploading (${(loadedBytes / (1024 * 1024)).toFixed(1)} / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB)...`}
+              </span>
+              <span className="text-amber-400 font-bold font-mono text-xs">{progress}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-stone-800 overflow-hidden">
+
+            <div className="h-2 w-full rounded-full bg-stone-800/90 overflow-hidden relative">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] to-[#b45309] transition-all duration-300"
-                style={{ width: `${progress}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] via-[#d97706] to-[#f59e0b] transition-all duration-200"
+                style={{ width: `${Math.max(progress, 3)}%` }}
               />
+              {progress >= 100 && (
+                <div className="absolute inset-0 bg-white/20 animate-pulse rounded-full" />
+              )}
+            </div>
+
+            <div className="flex justify-between items-center text-[10px] text-[var(--text-muted)] font-mono pt-0.5">
+              <span>
+                {totalBytes > 0 ? `${((loadedBytes / totalBytes) * 100).toFixed(0)}% uploaded` : "Streaming..."}
+              </span>
+              <span>
+                {uploadStage === "server_processing" || progress >= 100
+                  ? "Queuing pipeline"
+                  : "Streaming file"}
+              </span>
             </div>
           </div>
         )}
@@ -232,13 +279,14 @@ function UploadModal({
           >
             {uploading ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Processing...
+                <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
+                {uploadStage === "server_processing" || progress >= 100
+                  ? "Initiating Pipeline..."
+                  : `Uploading (${progress}%)...`}
               </>
             ) : (
               <>
-                <Upload className="h-4 w-4" />
-                Upload File
+                <Upload className="h-4 w-4" /> Start AI Analysis
               </>
             )}
           </Button>
@@ -406,7 +454,16 @@ function MeetingsContent() {
       const { data } = await api.get<Meeting[]>("/meetings", { params: { limit: 100 } });
       return data;
     },
-    refetchInterval: 10000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      const hasActive = data.some((m) =>
+        ["processing", "queued", "transcribing", "diarizing", "embedding", "uploaded", "ocr_processing", "chunking"].includes(
+          m.status?.toLowerCase() || ""
+        )
+      );
+      return hasActive ? 3000 : false;
+    },
   });
 
   const filtered = meetings.filter((m) => {

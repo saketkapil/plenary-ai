@@ -65,13 +65,31 @@ def _get_model() -> object:
         settings.WHISPER_MODEL, device, compute_type,
     )
 
-    _model_cache = WhisperModel(
-        model_size_or_path=settings.WHISPER_MODEL,
-        device=device,
-        compute_type=compute_type,
-        num_workers=settings.WHISPER_NUM_WORKERS,
-        download_root=settings.AI_MODEL_CACHE_DIR or None,
-    )
+    try:
+        _model_cache = WhisperModel(
+            model_size_or_path=settings.WHISPER_MODEL,
+            device=device,
+            compute_type=compute_type,
+            num_workers=settings.WHISPER_NUM_WORKERS,
+            download_root=settings.AI_MODEL_CACHE_DIR or None,
+        )
+    except Exception as exc:
+        if device == "cuda":
+            logger.warning(
+                "Failed to initialize WhisperModel on CUDA (%s) — falling back to CPU",
+                exc,
+            )
+            device = "cpu"
+            compute_type = "int8"
+            _model_cache = WhisperModel(
+                model_size_or_path=settings.WHISPER_MODEL,
+                device="cpu",
+                compute_type="int8",
+                num_workers=settings.WHISPER_NUM_WORKERS,
+                download_root=settings.AI_MODEL_CACHE_DIR or None,
+            )
+        else:
+            raise
 
     logger.info("Whisper model loaded successfully")
     return _model_cache
@@ -127,22 +145,51 @@ class TranscriptionService:
         self, audio_path: Path, language: Optional[str]
     ) -> TranscriptionResult:
         """Transcribe one file and build the result."""
+        global _model_cache
         model = _get_model()
 
         logger.info("Transcribing '%s' with model='%s'", audio_path.name, settings.WHISPER_MODEL)
 
-        raw_segments, info = model.transcribe(  # type: ignore[attr-defined]
-            str(audio_path),
-            language=language,
-            beam_size=settings.WHISPER_BEAM_SIZE,
-            word_timestamps=True,
-            vad_filter=True,           # skip long silences
-            vad_parameters={
-                "min_silence_duration_ms": 500,
-                "speech_pad_ms": 200,
-            },
-            condition_on_previous_text=True,  # improves context continuity
-        )
+        try:
+            raw_segments, info = model.transcribe(  # type: ignore[attr-defined]
+                str(audio_path),
+                language=language,
+                beam_size=settings.WHISPER_BEAM_SIZE,
+                word_timestamps=True,
+                vad_filter=True,           # skip long silences
+                vad_parameters={
+                    "min_silence_duration_ms": 500,
+                    "speech_pad_ms": 200,
+                },
+                condition_on_previous_text=True,  # improves context continuity
+            )
+        except Exception as exc:
+            if "cuda" in str(exc).lower() or "cublas" in str(exc).lower():
+                logger.warning("CUDA execution failed (%s) — falling back to CPU", exc)
+                from faster_whisper import WhisperModel  # type: ignore
+
+                _model_cache = WhisperModel(
+                    model_size_or_path=settings.WHISPER_MODEL,
+                    device="cpu",
+                    compute_type="int8",
+                    num_workers=settings.WHISPER_NUM_WORKERS,
+                    download_root=settings.AI_MODEL_CACHE_DIR or None,
+                )
+                model = _model_cache
+                raw_segments, info = model.transcribe(  # type: ignore[attr-defined]
+                    str(audio_path),
+                    language=language,
+                    beam_size=settings.WHISPER_BEAM_SIZE,
+                    word_timestamps=True,
+                    vad_filter=True,
+                    vad_parameters={
+                        "min_silence_duration_ms": 500,
+                        "speech_pad_ms": 200,
+                    },
+                    condition_on_previous_text=True,
+                )
+            else:
+                raise
 
         transcript_segments: List[TranscriptSegment] = []
         raw_text_parts: List[str] = []

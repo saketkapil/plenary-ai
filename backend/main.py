@@ -38,6 +38,7 @@ from backend.routes import config as config_routes
 from backend.routes import monitoring as monitoring_routes
 from backend.routes import intelligence as intelligence_routes
 from backend.routes import chat as chat_routes
+from backend.routes import assistant as assistant_routes
 from backend.core.exceptions import add_exception_handlers
 
 logger = logging.getLogger(__name__)
@@ -86,12 +87,13 @@ app.add_middleware(
 
 
 # ── Unprefixed routes ────────────────────────────────────────────────────────
-# IMPORTANT: search_routes MUST come before meeting_routes so literal paths
-# like /meetings/filter are matched before the wildcard /meetings/{meeting_id}.
+# IMPORTANT: search_routes and processing_routes MUST come before meeting_routes
+# so literal paths like /meetings/filter and /meetings/worker-status are matched
+# before the wildcard /meetings/{meeting_id}.
 app.include_router(search_routes.router)
+app.include_router(processing_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(meeting_routes.router)
-app.include_router(processing_routes.router)
 app.include_router(websocket_routes.router)
 app.include_router(sse_routes.router)
 app.include_router(analytics_routes.router)
@@ -99,15 +101,17 @@ app.include_router(config_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(intelligence_routes.router)
 app.include_router(chat_routes.router)
+app.include_router(assistant_routes.router)
 
 # ── /api/v1 prefixed routes ──────────────────────────────────────────────────
 app.include_router(search_routes.router, prefix="/api/v1")
+app.include_router(processing_routes.router, prefix="/api/v1")
 app.include_router(auth_routes.router, prefix="/api/v1")
 app.include_router(meeting_routes.router, prefix="/api/v1")
-app.include_router(processing_routes.router, prefix="/api/v1")
 app.include_router(websocket_routes.router, prefix="/api/v1")
 app.include_router(sse_routes.router, prefix="/api/v1")
 app.include_router(chat_routes.router, prefix="/api/v1")
+app.include_router(assistant_routes.router, prefix="/api/v1")
 app.include_router(admin_routes.router, prefix="/api/v1")
 app.include_router(analytics_routes.router, prefix="/api/v1")
 app.include_router(config_routes.router, prefix="/api/v1")

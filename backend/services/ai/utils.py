@@ -34,6 +34,24 @@ logger = logging.getLogger(__name__)
 # Device selection
 # ---------------------------------------------------------------------------
 
+def setup_cuda_dll_path() -> None:
+    """Ensure CUDA DLLs from torch are discoverable by ctranslate2 on Windows."""
+    if os.name == "nt":
+        try:
+            import torch  # type: ignore
+            torch_lib = str(Path(torch.__file__).parent / "lib")
+            if os.path.exists(torch_lib):
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(torch_lib)
+                os.environ["PATH"] = torch_lib + os.pathsep + os.environ.get("PATH", "")
+        except Exception:
+            pass
+
+
+# Automatically initialize CUDA DLL path on Windows
+setup_cuda_dll_path()
+
+
 def resolve_device() -> str:
     """
     Return 'cuda' if a CUDA-capable GPU is available and settings allow it,
@@ -44,6 +62,8 @@ def resolve_device() -> str:
         "cuda"  → force GPU (will raise at model-load time if unavailable)
         "cpu"   → force CPU
     """
+    setup_cuda_dll_path()
+
     if settings.AI_DEVICE == "cpu":
         return "cpu"
 

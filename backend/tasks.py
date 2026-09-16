@@ -111,6 +111,8 @@ def _publish_event(
     try:
         client = _get_redis_client()
         client.publish(channel, payload)
+        client.set("plenary:gpu_worker:heartbeat", str(datetime.now(timezone.utc).timestamp()), ex=60)
+        client.set("plenary:gpu_worker:active", "1", ex=60)
         logger.debug("Published %s to %s", event, channel)
     except Exception as exc:  # noqa: BLE001
         logger.warning(

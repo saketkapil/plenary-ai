@@ -72,6 +72,7 @@ class MeetingStatusResponse(BaseModel):
     error_message: Optional[str] = Field(None, description="Error detail if status is FAILED")
     retry_count: int = Field(0, description="Number of manual retries performed")
     last_retry_at: Optional[datetime] = Field(None, description="Timestamp of last manual retry")
+    gpu_worker_active: Optional[bool] = Field(None, description="Whether local GPU worker is active")
 
     model_config = ConfigDict(
         from_attributes=True,

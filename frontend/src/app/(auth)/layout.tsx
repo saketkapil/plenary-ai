@@ -10,7 +10,7 @@ function AuthLayoutContent({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-between items-center overflow-x-hidden bg-[#FAF7F5] dark:bg-[#151311] text-stone-900 dark:text-stone-100 selection:bg-amber-500/30 selection:text-amber-900 dark:selection:text-amber-200 transition-colors duration-250">
+    <div className="relative min-h-screen w-full flex flex-col justify-between items-center overflow-x-hidden bg-[#FAF7F5] dark:bg-[#090A0F] text-stone-900 dark:text-slate-100 selection:bg-amber-500/30 selection:text-amber-900 dark:selection:text-amber-200 transition-colors duration-250">
       {/* ── Layer 1: Base Radial Lighting & Ambient Executive Glows ────────── */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
         {/* Top Center Spotlight */}
@@ -19,19 +19,28 @@ function AuthLayoutContent({ children }: { children: ReactNode }) {
           style={{
             background:
               theme === "dark"
-                ? "radial-gradient(ellipse 70% 50% at 50% 0%, rgba(217, 119, 6, 0.12) 0%, rgba(185, 28, 28, 0.06) 50%, transparent 80%)"
+                ? "radial-gradient(ellipse 70% 50% at 50% 0%, rgba(217, 119, 6, 0.10) 0%, rgba(185, 28, 28, 0.04) 50%, transparent 80%)"
                 : "radial-gradient(ellipse 70% 50% at 50% 0%, rgba(217, 119, 6, 0.08) 0%, rgba(155, 44, 44, 0.04) 50%, transparent 80%)",
           }}
         />
 
         {/* Left Warm Amber Aura */}
-        <div className="absolute top-[20%] -left-[150px] w-[500px] h-[500px] rounded-full bg-amber-500/[0.06] dark:bg-amber-600/[0.04] blur-[140px]" />
+        <div
+          className="absolute top-[20%] -left-[150px] w-[500px] h-[500px] rounded-full bg-amber-500/[0.06] dark:bg-amber-600/[0.04] blur-[90px] will-change-transform"
+          style={{ transform: "translate3d(0,0,0)" }}
+        />
 
         {/* Right Wine Burgundy Aura */}
-        <div className="absolute top-[30%] -right-[150px] w-[550px] h-[550px] rounded-full bg-red-700/[0.04] dark:bg-[#9b2c2c]/[0.05] blur-[150px]" />
+        <div
+          className="absolute top-[30%] -right-[150px] w-[550px] h-[550px] rounded-full bg-red-700/[0.04] dark:bg-[#9b2c2c]/[0.05] blur-[90px] will-change-transform"
+          style={{ transform: "translate3d(0,0,0)" }}
+        />
 
         {/* Bottom Depth Glow */}
-        <div className="absolute -bottom-[200px] left-1/2 -translate-x-1/2 w-[800px] h-[400px] rounded-full bg-amber-900/[0.03] dark:bg-stone-950/60 blur-[120px]" />
+        <div
+          className="absolute -bottom-[200px] left-1/2 -translate-x-1/2 w-[800px] h-[400px] rounded-full bg-amber-900/[0.03] dark:bg-stone-950/60 blur-[90px] will-change-transform"
+          style={{ transform: "translate3d(0,0,0)" }}
+        />
       </div>
 
       {/* ── Layer 2: Precision Architectural Grid with Radial Fade Mask ───── */}

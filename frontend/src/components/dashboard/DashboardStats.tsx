@@ -19,7 +19,7 @@ export default function DashboardStats({ meetings, isLoading }: DashboardStatsPr
   const processingCount = meetings.filter((m) =>
     ["processing", "queued", "transcribing", "diarizing", "embedding", "uploaded", "ocr_processing", "chunking"].includes(
       m.status?.toLowerCase()
-    )
+    ) && m.status?.toLowerCase() !== "created" && Boolean(m.file_key || m.status?.toLowerCase() !== "uploaded")
   ).length;
 
   const completedCount = meetings.filter((m) =>

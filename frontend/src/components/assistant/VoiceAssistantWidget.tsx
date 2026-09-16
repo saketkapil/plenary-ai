@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Mic,
   MicOff,
@@ -9,6 +10,9 @@ import {
   Sparkles,
   Loader2,
   RotateCcw,
+  ShieldCheck,
+  User as UserIcon,
+  FileText,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { api, getErrorMessage } from "@/lib/api";
@@ -18,17 +22,23 @@ interface Message {
   sender: "user" | "ai";
   text: string;
   sources?: Array<{
+    meeting_id?: number;
+    meeting_title?: string;
     speaker?: string;
     start_time?: number;
     end_time?: number;
     score?: number;
     text?: string;
   }>;
+  scope?: string;
+  role?: string;
   timestamp: string;
 }
 
 export default function VoiceAssistantWidget() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin" || Boolean(user?.is_admin);
 
   // Floating window visibility
   const [isOpen, setIsOpen] = useState(false);
@@ -39,12 +49,26 @@ export default function VoiceAssistantWidget() {
   const [isLoading, setIsLoading] = useState(false);
   const [sttSupported, setSttSupported] = useState(true);
 
-  // Message history
+  // Extract active meeting ID if currently on a meeting details page
+  const meetingMatch = pathname?.match(/\/meetings\/(\d+)/);
+  const activeMeetingId = meetingMatch ? parseInt(meetingMatch[1], 10) : null;
+
+  // Initial welcome greeting
+  const getGreeting = () => {
+    if (activeMeetingId) {
+      return `Hello! I am your Meeting Assistant for Session #${activeMeetingId}. Ask anything about this meeting's discussion, transcript, action items, or key decisions.`;
+    }
+    if (isAdmin) {
+      return "Hello Admin! I am your Executive Platform Assistant. Ask any question about total meetings, registered users, pipeline health, or cross-meeting intelligence.";
+    }
+    return "Hello! I am your Workspace AI Assistant. Ask questions about your meetings, transcripts, action items, and personal session intelligence.";
+  };
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "initial-greeting",
       sender: "ai",
-      text: "Hello! I am your Voice & In-Context AI Assistant. Ask questions using text or voice, grounded in your meeting intelligence.",
+      text: getGreeting(),
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     },
   ]);
@@ -52,14 +76,34 @@ export default function VoiceAssistantWidget() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
 
-  // Extract active meeting ID if currently on a meeting details page
-  const meetingMatch = pathname?.match(/\/meetings\/(\d+)/);
-  const activeMeetingId = meetingMatch ? parseInt(meetingMatch[1], 10) : null;
-
-  // Derive dynamic context label
+  // Context badge label
   const contextLabel = activeMeetingId
     ? `Meeting Grounded (#${activeMeetingId})`
-    : "Executive Grounded (All Meetings)";
+    : isAdmin
+    ? "Executive Admin (Platform-Wide DB)"
+    : "Workspace (Your Meetings & Data)";
+
+  // Dynamic Suggestion Chips
+  const suggestionChips = activeMeetingId
+    ? [
+        "Summarize this meeting",
+        "What are the action items?",
+        "What key decisions were made?",
+        "Who were the main speakers?",
+      ]
+    : isAdmin
+    ? [
+        "How many meetings are there in total?",
+        "How many users are registered?",
+        "What meetings exist and what is their status?",
+        "Recent action items overview",
+      ]
+    : [
+        "How many meetings do I have?",
+        "What are my pending action items?",
+        "List my recent meetings",
+        "Summarize my latest meeting",
+      ];
 
   // Auto scroll to latest message
   useEffect(() => {
@@ -67,6 +111,23 @@ export default function VoiceAssistantWidget() {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, isOpen]);
+
+  // Update greeting when meeting page changes
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === "initial-greeting") {
+        return [
+          {
+            id: "initial-greeting",
+            sender: "ai",
+            text: getGreeting(),
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ];
+      }
+      return prev;
+    });
+  }, [activeMeetingId, isAdmin]);
 
   // Initialize Web Speech API for Speech-to-Text
   useEffect(() => {
@@ -137,11 +198,11 @@ export default function VoiceAssistantWidget() {
   };
 
   // Submit Query
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent, customQuery?: string) => {
     if (e) e.preventDefault();
-    if (!inputQuery.trim() || isLoading) return;
+    const queryText = (customQuery || inputQuery).trim();
+    if (!queryText || isLoading) return;
 
-    const queryText = inputQuery.trim();
     setInputQuery("");
 
     // Stop listening if mic was on
@@ -161,35 +222,19 @@ export default function VoiceAssistantWidget() {
     setIsLoading(true);
 
     try {
-      let answer = "";
-      let sources: any[] = [];
-
-      if (activeMeetingId) {
-        // Query meeting-specific RAG endpoint
-        const { data } = await api.post(`/meetings/${activeMeetingId}/chat`, {
-          question: queryText,
-        });
-        answer = data.answer || "No response received.";
-        sources = data.sources || [];
-      } else {
-        // Query global search & AI summary across all meetings
-        const { data } = await api.get(`/search`, {
-          params: { q: queryText, limit: 5 },
-        });
-
-        if (data.results && data.results.length > 0) {
-          const titles = data.results.map((r: any) => `• ${r.title} (${r.status})`).join("\n");
-          answer = `Found ${data.total} relevant meetings matching your query:\n\n${titles}\n\nSelect a meeting to view full action items and insights.`;
-        } else {
-          answer = `I searched across your executive meeting recordings but couldn't find matches for "${queryText}". Try asking about specific topics or open a meeting session.`;
-        }
-      }
+      // Call unified role-based platform assistant endpoint
+      const { data } = await api.post("/assistant/chat", {
+        question: queryText,
+        meeting_id: activeMeetingId || undefined,
+      });
 
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
         sender: "ai",
-        text: answer,
-        sources,
+        text: data.answer || "No response received.",
+        sources: data.sources || [],
+        scope: data.scope,
+        role: data.role,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
 
@@ -213,7 +258,7 @@ export default function VoiceAssistantWidget() {
       {
         id: "initial-greeting",
         sender: "ai",
-        text: "Conversation cleared. How can I assist with your meeting intelligence?",
+        text: getGreeting(),
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
     ]);
@@ -254,20 +299,26 @@ export default function VoiceAssistantWidget() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 14 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-18 right-5 z-50 w-[400px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl shadow-stone-950/30 dark:shadow-black/70 backdrop-blur-2xl flex flex-col overflow-hidden text-[var(--text-primary)]"
+            className="fixed bottom-18 right-5 z-50 w-[420px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-2xl shadow-stone-950/30 dark:shadow-black/70 backdrop-blur-2xl flex flex-col overflow-hidden text-[var(--text-primary)]"
           >
             {/* ── Header Section ────────────────────────────────────────────── */}
             <div className="p-3.5 sm:p-4 border-b border-[var(--border-color)] flex items-start justify-between gap-3 bg-[var(--bg-modal)]/60">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/20 to-red-900/30 border border-amber-500/30 text-amber-600 dark:text-amber-400 shadow-sm">
-                  <Mic className="h-4.5 w-4.5" />
+                  {activeMeetingId ? (
+                    <FileText className="h-4.5 w-4.5" />
+                  ) : isAdmin ? (
+                    <ShieldCheck className="h-4.5 w-4.5 text-amber-400" />
+                  ) : (
+                    <UserIcon className="h-4.5 w-4.5 text-amber-400" />
+                  )}
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-[var(--text-primary)] tracking-tight leading-none">
                     Voice & In-Context Assistant
                   </h3>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-1 font-medium truncate max-w-[210px]">
-                    Speech-to-Text • {contextLabel}
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 font-medium truncate max-w-[220px]">
+                    {contextLabel}
                   </p>
                 </div>
               </div>
@@ -308,13 +359,13 @@ export default function VoiceAssistantWidget() {
                 <span>{isListening ? "Listening..." : "Voice STT Active"}</span>
               </div>
 
-              <span className="text-[10px] text-[var(--text-muted)]">
-                Press mic or type question
+              <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                {isAdmin ? "Admin DB Access" : "Personal Workspace"}
               </span>
             </div>
 
             {/* ── Conversation History Area ─────────────────────────────────── */}
-            <div className="flex-1 max-h-[260px] overflow-y-auto p-3.5 sm:p-4 space-y-3 scrollbar-thin">
+            <div className="flex-1 max-h-[280px] overflow-y-auto p-3.5 sm:p-4 space-y-3 scrollbar-thin">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -323,7 +374,7 @@ export default function VoiceAssistantWidget() {
                   }`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    className={`max-w-[90%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
                       msg.sender === "user"
                         ? "bg-gradient-to-r from-[#9b2c2c] to-[#b45309] text-white shadow-md shadow-amber-950/20 rounded-tr-xs"
                         : "bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-color)] rounded-tl-xs shadow-xs"
@@ -333,20 +384,24 @@ export default function VoiceAssistantWidget() {
 
                     {/* Grounded Source Citations */}
                     {msg.sources && msg.sources.length > 0 && (
-                      <div className="mt-1.5 pt-1.5 border-t border-amber-500/20 text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                        Sources:{" "}
-                        {msg.sources.map((s, idx) => {
-                          const m = s.start_time !== undefined ? Math.floor(s.start_time / 60) : 0;
-                          const sec = s.start_time !== undefined ? Math.floor(s.start_time % 60) : 0;
-                          return (
-                            <span
-                              key={idx}
-                              className="font-mono ml-1 px-1 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded"
-                            >
-                              [{m}:{sec.toString().padStart(2, "0")}]
-                            </span>
-                          );
-                        })}
+                      <div className="mt-2 pt-1.5 border-t border-amber-500/20 text-[10px] text-amber-600 dark:text-amber-400 font-medium space-y-1">
+                        <div className="font-semibold">References & Transcripts:</div>
+                        <div className="flex flex-wrap gap-1">
+                          {msg.sources.map((s, idx) => {
+                            const m = s.start_time !== undefined ? Math.floor(s.start_time / 60) : 0;
+                            const sec = s.start_time !== undefined ? Math.floor(s.start_time % 60) : 0;
+                            return (
+                              <span
+                                key={idx}
+                                title={s.text}
+                                className="font-mono px-1.5 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded text-[9px]"
+                              >
+                                {s.meeting_title ? `${s.meeting_title}: ` : ""}
+                                [{m}:{sec.toString().padStart(2, "0")}]
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -357,15 +412,30 @@ export default function VoiceAssistantWidget() {
               {isLoading && (
                 <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] py-1">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500" />
-                  <span>Synthesizing answer from meeting context...</span>
+                  <span>Querying database & analyzing context...</span>
                 </div>
               )}
               <div ref={messagesEndRef} />
             </div>
 
+            {/* ── Quick Suggestion Chips ────────────────────────────────────── */}
+            {messages.length <= 2 && (
+              <div className="px-3.5 py-1.5 flex flex-wrap gap-1 border-t border-[var(--border-color)]/50 bg-[var(--bg-card)]">
+                {suggestionChips.map((chip, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handleSubmit(undefined, chip)}
+                    className="text-[10px] px-2 py-0.5 rounded-full border border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/15 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer truncate max-w-[200px]"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* ── Input Bar (Sleek, Compact & Theme Harmonized) ─────────────── */}
             <form
-              onSubmit={handleSubmit}
+              onSubmit={(e) => handleSubmit(e)}
               className="p-2.5 sm:p-3 border-t border-[var(--border-color)] bg-[var(--bg-modal)]/70 flex items-center gap-2"
             >
               {/* Dedicated Compact Microphone Button */}

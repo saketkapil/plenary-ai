@@ -37,4 +37,5 @@ approval, rejection, or final conclusion reached.
 3. Participants not clear → set participants to [].
 4. No decisions reached → return decisions as [].
 5. total must equal len(decisions). Never fabricate decisions.
+6. Do NOT use markdown bold asterisks (**) in descriptions. Return plain text.
 """

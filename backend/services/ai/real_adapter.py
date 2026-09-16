@@ -77,14 +77,12 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Groq prompt templates
+# ---------------------------------------------------------------------------
+# Groq prompt templates (compact & token-efficient for 8k context window)
 # ---------------------------------------------------------------------------
 
 _SUMMARY_SYSTEM = """\
-You are an expert executive meeting intelligence analyst for Plenary AI.
-Analyze the provided meeting transcript and produce a clear, professional, and well-structured executive meeting summary.
-
-Format your output cleanly using structured markdown with clear headings and bullet points:
+Executive meeting analyst for Plenary AI. Produce a comprehensive, structured markdown meeting summary.
 
 ### Executive Overview
 2-3 concise sentences summarizing the meeting's primary objective, scope, and key outcomes.
@@ -93,7 +91,7 @@ Format your output cleanly using structured markdown with clear headings and bul
 - Clearly state each decision reached, consensus achieved, or standard agreed upon.
 
 ### Strategic Risks & Blockers
-- Detail each risk, blocker, compliance consideration, or data discrepancy identified during the discussion.
+- Detail each risk, blocker, compliance consideration, or data discrepancy identified during the discussion (or "- None identified in this session." if no risks).
 
 ### Immediate Next Steps & Deliverables
 - Concrete action items, assignees (if mentioned), and deadlines/deliverables.
@@ -102,7 +100,7 @@ Format your output cleanly using structured markdown with clear headings and bul
 - Topic-by-topic summary of key technical, operational, or business discussions."""
 
 _INSIGHTS_SYSTEM = """\
-You are an expert meeting analyst.  Extract structured information from the
+You are an expert meeting analyst. Extract structured information from the
 meeting transcript and return it as a single valid JSON object with EXACTLY
 this shape (no extra keys, no markdown fences):
 
@@ -111,7 +109,7 @@ this shape (no extra keys, no markdown fences):
     {"task": "<description>", "assignee": "<name or null>", "deadline": "<YYYY-MM-DD or null>", "priority": "<high|medium|low>"}
   ],
   "key_decisions": [
-    {"decision": "<description>", "speaker": "<name or null>", "timestamp": <seconds_float_or_null>}
+    {"decision": "<description>", "speaker": "<name or null>", "timestamp": null}
   ],
   "questions": [
     {"question": "<question text>", "answer": "<answer from transcript>"}
@@ -119,10 +117,11 @@ this shape (no extra keys, no markdown fences):
 }
 
 Rules:
+- Extract EVERY action item, task, deliverable, and commitment mentioned. Do not limit to 1 or 2 items; extract all of them.
+- Extract EVERY key decision, agreed rule, and consensus point.
 - Only include items that are clearly present in the transcript.
 - Use null (not the string "null") for missing optional fields.
 - "deadline" must be an ISO-8601 date string (YYYY-MM-DD) or null.
-- "timestamp" must be a number (seconds from start) or null.
 - Return empty arrays if no items of a type are found.
 - Return ONLY the JSON object — nothing else."""
 
@@ -132,7 +131,17 @@ Rules:
 # ---------------------------------------------------------------------------
 
 
-def _call_groq(system: str, user_content: str, label: str) -> str:
+def _clean_str(val: Optional[str]) -> Optional[str]:
+    if not val or not isinstance(val, str):
+        return val
+    import re
+    cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", val)
+    cleaned = re.sub(r"__([^_]+)__", r"\1", cleaned)
+    cleaned = re.sub(r"[*_`]", "", cleaned)
+    return cleaned.strip()
+
+
+def _call_groq(system: str, user_content: str, label: str, json_mode: bool = False) -> str:
     """
     Call Groq and return the assistant message content.
 
@@ -147,15 +156,19 @@ def _call_groq(system: str, user_content: str, label: str) -> str:
         from groq import Groq  # type: ignore
 
         client = Groq(api_key=settings.GROQ_API_KEY)
-        response = client.chat.completions.create(
-            model=settings.GROQ_MODEL,
-            messages=[
+        kwargs = {
+            "model": settings.GROQ_MODEL,
+            "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user_content},
             ],
-            max_tokens=settings.GROQ_MAX_TOKENS,
-            temperature=settings.GROQ_TEMPERATURE,
-        )
+            "max_tokens": settings.GROQ_MAX_TOKENS,
+            "temperature": settings.GROQ_TEMPERATURE,
+        }
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
+
+        response = client.chat.completions.create(**kwargs)
         content = response.choices[0].message.content or ""
         logger.debug("[groq:%s] response_len=%d", label, len(content))
         return content.strip()
@@ -465,55 +478,63 @@ class RealAI(AIInterface):
             system=_INSIGHTS_SYSTEM,
             user_content=user_content,
             label="insights",
+            json_mode=True,
         )
 
+        data = {}
         try:
+            # 1. Direct parse
             data = json.loads(raw_json)
-        except json.JSONDecodeError as exc:
-            # Attempt to extract JSON block if the model added prose around it
+        except Exception:
             import re
-
-            m = re.search(r"\{.*\}", raw_json, re.DOTALL)
-            if m:
-                try:
-                    data = json.loads(m.group())
-                except json.JSONDecodeError:
-                    raise SummaryException(
-                        f"Groq returned unparseable JSON for insights: {exc}"
-                    ) from exc
-            else:
-                raise SummaryException(
-                    f"Groq returned unparseable response for insights: {exc}"
-                ) from exc
+            # 2. Strip markdown code fences if model wrapped response
+            cleaned_json = re.sub(r"^```(?:json)?\s*", "", raw_json.strip(), flags=re.MULTILINE)
+            cleaned_json = re.sub(r"\s*```$", "", cleaned_json.strip(), flags=re.MULTILINE)
+            try:
+                data = json.loads(cleaned_json)
+            except Exception:
+                # 3. Regex find outermost JSON object
+                m = re.search(r"\{.*\}", raw_json, re.DOTALL)
+                if m:
+                    try:
+                        # Clean trailing commas before closing braces/brackets
+                        clean_block = re.sub(r",\s*([\]}])", r"\1", m.group())
+                        data = json.loads(clean_block)
+                    except Exception as exc:
+                        logger.warning("[RealAI.extract_insights] JSON parse fallback failed: %s", exc)
+                        data = {}
+                else:
+                    logger.warning("[RealAI.extract_insights] No JSON object found in response")
+                    data = {}
 
         action_items = [
             ActionItem(
-                task=item.get("task", ""),
-                assignee=item.get("assignee"),
+                task=_clean_str(item.get("task", "")) or "",
+                assignee=_clean_str(item.get("assignee")),
                 deadline=item.get("deadline"),
                 priority=item.get("priority", "medium"),
             )
             for item in data.get("action_items", [])
-            if item.get("task")
+            if _clean_str(item.get("task"))
         ]
 
         key_decisions = [
             KeyDecision(
-                decision=item.get("decision", ""),
-                speaker=item.get("speaker"),
+                decision=_clean_str(item.get("decision", "")) or "",
+                speaker=_clean_str(item.get("speaker")),
                 timestamp=item.get("timestamp"),
             )
             for item in data.get("key_decisions", [])
-            if item.get("decision")
+            if _clean_str(item.get("decision"))
         ]
 
         questions = [
             MeetingQuestionAnswer(
-                question=item.get("question", ""),
-                answer=item.get("answer", ""),
+                question=_clean_str(item.get("question", "")) or "",
+                answer=_clean_str(item.get("answer", "")) or "",
             )
             for item in data.get("questions", [])
-            if item.get("question")
+            if _clean_str(item.get("question"))
         ]
 
         return AIInsights(

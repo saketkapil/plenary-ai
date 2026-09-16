@@ -29,6 +29,9 @@ class MeetingStatus(str, enum.Enum):
         SUMMARY_READY — happy path end state
         FAILED        — reachable from any non-terminal state
     """
+    # Phase 1 & Blank Meetings
+    CREATED            = "created"
+
     # Legacy / pre-Phase-2.1 value kept so old rows remain valid
     PENDING = "pending"
 

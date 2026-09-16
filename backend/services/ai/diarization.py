@@ -164,7 +164,7 @@ def _get_pipeline() -> object:
         import torch  # type: ignore
     except ImportError as exc:
         raise RuntimeError(
-            "pyannote.audio is not installed. Run: pip install pyannote.audio"
+            f"pyannote.audio or its dependencies failed to import ({exc}). Run: pip install pyannote-audio"
         ) from exc
 
     device_str = resolve_device()
@@ -177,7 +177,6 @@ def _get_pipeline() -> object:
     )
 
     try:
-        from pyannote.audio import Pipeline  # type: ignore
         # pyannote 4.x: token= (NOT use_auth_token=)
         pipeline = Pipeline.from_pretrained(
             settings.DIARIZATION_MODEL,

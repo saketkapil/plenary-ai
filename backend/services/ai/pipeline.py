@@ -498,10 +498,27 @@ class MeetingProcessingPipeline:
                     )
 
                 # ── Insights ───────────────────────────────────────────
+                insights_action_count = 0
+                insights_decision_count = 0
+                insights_question_count = 0
+
                 try:
+                    import re
+
+                    def _clean_markdown(val: Optional[str]) -> str:
+                        if not val:
+                            return ""
+                        c = re.sub(r"\*\*([^*]+)\*\*", r"\1", val)
+                        c = re.sub(r"__([^_]+)__", r"\1", c)
+                        c = re.sub(r"[*_`]", "", c)
+                        return c.strip()
+
                     insights = ai.extract_insights(clean_transcript)
 
                     for item in insights.action_items:
+                        clean_task = _clean_markdown(item.task)
+                        if not clean_task:
+                            continue
                         deadline = None
                         if item.deadline:
                             try:
@@ -510,48 +527,102 @@ class MeetingProcessingPipeline:
                                 pass
                         db.add(ActionItem(
                             meeting_id=meeting_id,
-                            task=item.task,
-                            assignee=item.assignee,
+                            task=clean_task,
+                            assignee=_clean_markdown(item.assignee) if item.assignee else None,
                             deadline=deadline,
                             status="open",
                         ))
+                        insights_action_count += 1
 
                     for decision in insights.key_decisions:
+                        clean_dec = _clean_markdown(decision.decision)
+                        if not clean_dec:
+                            continue
                         db.add(KeyDecision(
                             meeting_id=meeting_id,
-                            decision=decision.decision,
-                            speaker=decision.speaker,
+                            decision=clean_dec,
+                            speaker=_clean_markdown(decision.speaker) if decision.speaker else None,
                             timestamp=decision.timestamp,
                         ))
+                        insights_decision_count += 1
 
                     for qa in insights.questions:
-                        db.add(MeetingQuestion(
-                            meeting_id=meeting_id,
-                            question=qa.question,
-                            answer=qa.answer,
-                        ))
+                        clean_q = _clean_markdown(qa.question)
+                        clean_a = _clean_markdown(qa.answer)
+                        if clean_q:
+                            db.add(MeetingQuestion(
+                                meeting_id=meeting_id,
+                                question=clean_q,
+                                answer=clean_a,
+                            ))
+                            insights_question_count += 1
 
                     db.flush()
-                    logger.info(
-                        "[summarise] Insights saved for meeting %d — "
-                        "%d action items, %d decisions, %d questions",
-                        meeting_id,
-                        len(insights.action_items),
-                        len(insights.key_decisions),
-                        len(insights.questions),
-                    )
                 except Exception as exc:
                     logger.warning(
                         "[summarise] Insights extraction failed for meeting %d: %s",
                         meeting_id, exc,
                     )
 
+                # ── Ensure all items from both insights and summary sections are captured ──
+                try:
+                    if summary_result and summary_result.summary:
+                        import re
+                        existing_tasks = {
+                            a.task.lower()[:30]
+                            for a in db.query(ActionItem).filter(ActionItem.meeting_id == meeting_id).all()
+                        }
+                        existing_decisions = {
+                            d.decision.lower()[:30]
+                            for d in db.query(KeyDecision).filter(KeyDecision.meeting_id == meeting_id).all()
+                        }
+
+                        lines = summary_result.summary.split("\n")
+                        current_sec = ""
+                        for l in lines:
+                            l_str = l.strip()
+                            if l_str.startswith("#"):
+                                h_low = l_str.lower()
+                                if "step" in h_low or "action" in h_low or "deliverable" in h_low:
+                                    current_sec = "actions"
+                                elif "decision" in h_low or "consensus" in h_low:
+                                    current_sec = "decisions"
+                                else:
+                                    current_sec = ""
+                                continue
+
+                            if current_sec and (l_str.startswith("-") or l_str.startswith("*") or re.match(r"^\d+\.", l_str)):
+                                item_text = re.sub(r"^[-*•\d+.]\s*", "", l_str).strip()
+                                item_text = re.sub(r"\*\*([^*]+)\*\*", r"\1", item_text)
+                                item_text = re.sub(r"[*_`]", "", item_text).strip()
+                                if item_text and "none identified" not in item_text.lower() and len(item_text) > 3:
+                                    item_key = item_text.lower()[:30]
+                                    if current_sec == "actions" and item_key not in existing_tasks:
+                                        db.add(ActionItem(
+                                            meeting_id=meeting_id,
+                                            task=item_text,
+                                            assignee=None,
+                                            status="open",
+                                        ))
+                                        existing_tasks.add(item_key)
+                                        insights_action_count += 1
+                                    elif current_sec == "decisions" and item_key not in existing_decisions:
+                                        db.add(KeyDecision(
+                                            meeting_id=meeting_id,
+                                            decision=item_text,
+                                        ))
+                                        existing_decisions.add(item_key)
+                                        insights_decision_count += 1
+                        db.flush()
+                except Exception as fb_exc:
+                    logger.warning("[summarise] Supplemental parsing from summary failed: %s", fb_exc)
+
                 db.commit()
                 self._log(db, meeting_id, "summarise",
                     f"Summary and insights saved — "
-                    f"{len(insights.action_items) if 'insights' in dir() else 0} action items, "
-                    f"{len(insights.key_decisions) if 'insights' in dir() else 0} decisions, "
-                    f"{len(insights.questions) if 'insights' in dir() else 0} questions")
+                    f"{insights_action_count} action items, "
+                    f"{insights_decision_count} decisions, "
+                    f"{insights_question_count} questions")
                 db.commit()
 
             except Exception as exc:

@@ -42,8 +42,9 @@ escalations, and unresolved issues.
 
 ## Rules
 1. Only include items explicitly mentioned or clearly implied in the transcript.
-2. Never fabricate risks. No risks present → return risks as [].
+2. Never fabricate risks. If no risks are present or discussed, return risks as [].
 3. Include mitigation ONLY if stated in the meeting.
 4. critical_count must equal count of items where severity == "critical".
 5. total must equal len(risks).
+6. Do NOT use markdown bold asterisks (**) in descriptions. Return plain text.
 """

@@ -99,3 +99,60 @@ if sys.platform == "win32":
         task_soft_time_limit=None,
     )
 
+# ---------------------------------------------------------------------------
+# Celery worker lifecycle signals & Redis heartbeat
+# ---------------------------------------------------------------------------
+import threading
+import time
+import logging
+
+_worker_logger = logging.getLogger("backend.celery_worker_heartbeat")
+_heartbeat_stop_event = threading.Event()
+
+
+def _worker_heartbeat_loop() -> None:
+    """Background thread running in Celery worker process to maintain Redis heartbeat."""
+    while not _heartbeat_stop_event.is_set():
+        try:
+            from backend.tasks import _get_redis_client
+            r = _get_redis_client()
+            r.set("plenary:gpu_worker:heartbeat", str(time.time()), ex=20)
+            r.set("plenary:gpu_worker:active", "1", ex=20)
+        except Exception as exc:
+            _worker_logger.debug("Heartbeat error: %s", exc)
+        _heartbeat_stop_event.wait(5.0)
+
+
+try:
+    from celery.signals import worker_ready, worker_shutdown, task_prerun
+
+    @worker_ready.connect
+    def _on_worker_ready(**kwargs) -> None:
+        _heartbeat_stop_event.clear()
+        t = threading.Thread(target=_worker_heartbeat_loop, daemon=True, name="GpuWorkerHeartbeat")
+        t.start()
+        _worker_logger.info("Local GPU worker heartbeat thread started.")
+
+    @worker_shutdown.connect
+    def _on_worker_shutdown(**kwargs) -> None:
+        _heartbeat_stop_event.set()
+        try:
+            from backend.tasks import _get_redis_client
+            r = _get_redis_client()
+            r.delete("plenary:gpu_worker:heartbeat")
+            r.delete("plenary:gpu_worker:active")
+        except Exception:
+            pass
+
+    @task_prerun.connect
+    def _on_task_prerun(task_id, task, *args, **kwargs) -> None:
+        try:
+            from backend.tasks import _get_redis_client
+            r = _get_redis_client()
+            r.set("plenary:gpu_worker:heartbeat", str(time.time()), ex=30)
+            r.set("plenary:gpu_worker:active", "1", ex=30)
+        except Exception:
+            pass
+except Exception:
+    pass
+

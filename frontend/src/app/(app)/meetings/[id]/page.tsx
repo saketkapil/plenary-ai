@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, getErrorMessage } from "@/lib/api";
@@ -14,6 +14,7 @@ import {
   MeetingQuestionItem,
 } from "@/services/meetingWorkspaceService";
 import { MeetingDetail } from "@/types";
+import { useProcessingProgress } from "@/hooks/useProcessingProgress";
 import {
   Upload,
   RefreshCw,
@@ -40,6 +41,7 @@ import {
   Circle,
   Filter,
   ArrowRight,
+  Cpu,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { MeetingStatusBadge } from "@/components/ui/badge-variants";
@@ -72,16 +74,32 @@ function getSpeakerBadgeStyle(speaker?: string | null) {
   return { bg: "bg-rose-500/15", color: "text-rose-400", border: "border-rose-500/30" };
 }
 
+function cleanMarkdownText(str?: string | null): string {
+  if (!str) return "";
+  let clean = str.trim();
+  // Strip bold/italic markdown formatting: **text**, __text__, *text*, _text_
+  clean = clean.replace(/\*\*([^*]+)\*\*/g, "$1");
+  clean = clean.replace(/__([^_]+)__/g, "$1");
+  clean = clean.replace(/\*([^*]+)\*/g, "$1");
+  clean = clean.replace(/_([^_]+)_/g, "$1");
+  // Strip stray markdown asterisks and underscores
+  clean = clean.replace(/\*\*/g, "").replace(/__/g, "");
+  clean = clean.replace(/`/g, "");
+  // Strip leading/trailing surrounding quotes e.g. "Action text" -> Action text
+  clean = clean.replace(/^["'`“](.*)["'`”]$/, "$1").trim();
+  return clean;
+}
+
 function capitalizeFirstLetter(str?: string | null): string {
   if (!str) return "";
-  const trimmed = str.trim();
-  if (!trimmed) return "";
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  const cleaned = cleanMarkdownText(str);
+  if (!cleaned) return "";
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 function toTitleCase(str?: string | null): string {
   if (!str) return "";
-  return str
+  return cleanMarkdownText(str)
     .trim()
     .split(/\s+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
@@ -105,7 +123,7 @@ function splitIntoBulletPoints(text?: string | null): string[] {
   if (lines.length > 1 && lines.some((l) => /^[-*•\d+.]\s*/.test(l))) {
     return lines
       .map((l) => capitalizeFirstLetter(l.replace(/^[-*•\d+.]\s*/, "").trim()))
-      .filter((l) => l.length > 3);
+      .filter((l) => l.length > 2);
   }
 
   // 2. If separated by semicolons (;)
@@ -113,19 +131,19 @@ function splitIntoBulletPoints(text?: string | null): string[] {
     return clean
       .split(/;\s*/)
       .map((s) => capitalizeFirstLetter(s.trim().replace(/\.$/, "")))
-      .filter((s) => s.length > 3);
+      .filter((s) => s.length > 2);
   }
 
   // 3. If separated by periods between capitalized sentences
   const sentenceSplits = clean
     .split(/\.\s+(?=[A-Z])/)
     .map((s) => capitalizeFirstLetter(s.trim().replace(/\.$/, "")))
-    .filter((s) => s.length > 3);
+    .filter((s) => s.length > 2);
   if (sentenceSplits.length > 1) {
     return sentenceSplits;
   }
 
-  // 4. If comma-separated list of points (e.g., "adopt ..., standardize ..., add ..., implement ..., and redesign ...")
+  // 4. If comma-separated list of points (e.g., "adopt ..., standardize ..., add ...")
   if (clean.includes(", and ") || clean.includes(", & ") || clean.includes(", ")) {
     const listSplits = clean
       .replace(/,\s*(?:and|&)\s+/gi, " |SPLIT| ")
@@ -136,7 +154,7 @@ function splitIntoBulletPoints(text?: string | null): string[] {
       )
       .split(/\s*\|SPLIT\|\s*/)
       .map((s) => capitalizeFirstLetter(s.trim().replace(/\.$/, "")))
-      .filter((s) => s.length > 3);
+      .filter((s) => s.length > 2);
 
     if (listSplits.length > 1) {
       return listSplits;
@@ -260,49 +278,76 @@ type WorkspaceTab =
   | "risks"
   | "ocr";
 
-// ── Logs Console Component ──────────────────────────────────────────────────
+// ── Modern Terminal Logs Console Component ─────────────────────────────────
 function ProcessingLogs({ meetingId }: { meetingId: number }) {
   const { data: logs = [] } = useQuery<ProcessingLogItem[]>({
     queryKey: ["meeting-logs", meetingId],
     queryFn: () => meetingWorkspaceService.getProcessingLogs(meetingId),
-    refetchInterval: 3000,
+    refetchInterval: 2500,
   });
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [logs]);
+
   return (
-    <div className="mt-6 text-left">
-      <p className="text-xs font-semibold text-[var(--text-primary)] mb-2 flex items-center gap-1.5">
-        <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-        Processing Activity Stream
-      </p>
-      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl p-3.5 max-h-48 overflow-y-auto font-mono text-[11px] space-y-1.5 shadow-inner">
+    <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] overflow-hidden shadow-xl backdrop-blur-xl">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-color)] bg-[var(--bg-input)]/70">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 -ml-4" />
+          </div>
+          <span className="text-xs font-bold text-[var(--text-primary)] font-mono tracking-tight">
+            AI Execution Stream
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-[10px] font-mono font-semibold text-amber-700 dark:text-amber-300">
+            {logs.length} Events
+          </span>
+        </div>
+      </div>
+
+      <div
+        ref={scrollRef}
+        className="p-4 max-h-[320px] overflow-y-auto font-mono text-[11px] space-y-2 bg-[#0c0d12] text-slate-300 shadow-inner scrollbar-thin"
+      >
         {logs.length > 0 ? (
           logs.map((log) => {
             const timeStr = new Date(log.created_at).toLocaleTimeString();
             const isError = log.log_level === "ERROR";
             const isWarning = log.log_level === "WARNING";
             const color = isError
-              ? "text-rose-400"
+              ? "text-rose-400 bg-rose-950/40 border-rose-800/50"
               : isWarning
-              ? "text-amber-400"
-              : "text-emerald-400";
+              ? "text-amber-300 bg-amber-950/40 border-amber-800/50"
+              : "text-emerald-400 bg-emerald-950/40 border-emerald-800/50";
 
             return (
               <motion.div
                 key={log.id}
-                initial={{ opacity: 0, x: -6 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.18 }}
-                className="flex gap-2 items-start leading-relaxed"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.15 }}
+                className="flex items-start gap-2.5 leading-relaxed hover:bg-white/[0.03] p-1 rounded transition-colors"
               >
-                <span className="text-[var(--text-muted)] flex-shrink-0">[{timeStr}]</span>
-                <span className={`${color} font-bold flex-shrink-0`}>[{log.stage}]</span>
-                <span className="text-[var(--text-secondary)] break-words">{log.message}</span>
+                <span className="text-slate-500 select-none text-[10px] pt-0.5">{timeStr}</span>
+                <span className={`px-1.5 py-0.2 rounded border text-[10px] font-bold ${color}`}>
+                  {log.stage}
+                </span>
+                <span className="text-slate-200 flex-1 break-words">{log.message}</span>
               </motion.div>
             );
           })
         ) : (
-          <div className="text-[var(--text-muted)] text-center py-2">
-            Connecting to AI pipeline event logger...
+          <div className="text-slate-500 text-center py-8 flex flex-col items-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-amber-500/60" />
+            <span>Connecting to live pipeline worker events...</span>
           </div>
         )}
       </div>
@@ -321,6 +366,9 @@ function MeetingUploadScreen({
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [loadedBytes, setLoadedBytes] = useState(0);
+  const [totalBytes, setTotalBytes] = useState(0);
+  const [uploadStage, setUploadStage] = useState<"idle" | "uploading" | "server_processing">("idle");
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -340,62 +388,84 @@ function MeetingUploadScreen({
     }
     setError("");
     setFile(f);
+    setProgress(0);
+    setLoadedBytes(0);
+    setTotalBytes(f.size);
+    setUploadStage("idle");
   };
 
   const handleUpload = async () => {
     if (!file) return;
     setUploading(true);
     setError("");
+    setProgress(0);
+    setLoadedBytes(0);
+    setTotalBytes(file.size);
+    setUploadStage("uploading");
+
     const form = new FormData();
     form.append("file", file);
     try {
       await api.post(`/meetings/${meeting.id}/upload`, form, {
         headers: { "Content-Type": "multipart/form-data" },
         onUploadProgress: (e) => {
-          if (e.total) setProgress(Math.round((e.loaded / e.total) * 100));
+          if (e.total) {
+            const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+            setProgress(pct);
+            setLoadedBytes(e.loaded);
+            setTotalBytes(e.total);
+            if (pct >= 100) {
+              setUploadStage("server_processing");
+            }
+          }
         },
       });
+      setUploadStage("server_processing");
       onUploaded();
     } catch (err) {
       setError(getErrorMessage(err));
       setUploading(false);
+      setUploadStage("idle");
     }
   };
 
   return (
     <BlurFade delay={0.05} inView={false}>
-      <div className="max-w-lg mx-auto mt-12 p-6 sm:p-8 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-xl shadow-2xl">
+      <div className="max-w-2xl mx-auto my-8 p-6 sm:p-10 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-xl shadow-2xl">
         <div className="text-center mb-6">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-500 mb-3 shadow-[0_0_20px_rgba(217,119,6,0.15)]">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 mb-3 shadow-[0_0_20px_rgba(217,119,6,0.15)]">
             <Upload className="h-6 w-6" />
           </div>
-          <h2 className="text-xl font-bold font-serif text-[var(--text-primary)]">Upload Meeting Recording</h2>
+          <h2 className="text-2xl font-bold font-serif text-[var(--text-primary)]">Upload Meeting Recording</h2>
           <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Provide audio or video for <strong className="text-amber-500">{meeting.title}</strong>
+            Provide audio or video for <strong className="text-amber-700 dark:text-amber-400 font-semibold">{meeting.title}</strong>
           </p>
         </div>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-500 dark:text-rose-300">
             {error}
           </div>
         )}
 
         <div
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => !uploading && fileInputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
+            if (uploading) return;
             const f = e.dataTransfer.files[0];
             if (f) handleFile(f);
           }}
-          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center cursor-pointer transition-all mb-5 ${
-            file
-              ? "border-amber-500/60 bg-amber-500/10"
-              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-amber-500/40 hover:bg-amber-500/5"
+          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-all mb-5 ${
+            uploading
+              ? "opacity-60 cursor-not-allowed border-amber-500/40 bg-amber-500/5"
+              : file
+              ? "border-amber-500/60 bg-amber-500/10 cursor-pointer"
+              : "border-[var(--border-color)] bg-[var(--bg-input)] hover:border-amber-500/40 hover:bg-amber-500/5 cursor-pointer"
           }`}
         >
-          <Upload className={`h-8 w-8 mb-2 ${file ? "text-amber-500" : "text-[var(--text-muted)]"}`} />
+          <Upload className={`h-8 w-8 mb-2 ${file ? "text-amber-600 dark:text-amber-400" : "text-[var(--text-muted)]"}`} />
           {file ? (
             <div>
               <p className="text-sm font-semibold text-[var(--text-primary)]">{file.name}</p>
@@ -414,6 +484,7 @@ function MeetingUploadScreen({
             type="file"
             accept=".mp3,.wav,.mp4,.m4a,.pdf,audio/*,video/mp4"
             className="hidden"
+            disabled={uploading}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) handleFile(f);
@@ -422,16 +493,36 @@ function MeetingUploadScreen({
         </div>
 
         {uploading && (
-          <div className="space-y-1.5 mb-5">
-            <div className="flex justify-between text-xs font-medium text-[var(--text-secondary)]">
-              <span>Uploading to cloud storage...</span>
-              <span className="text-amber-500 font-bold font-mono">{progress}%</span>
+          <div className="space-y-2 mb-5 p-3.5 rounded-xl border border-amber-500/25 bg-amber-500/5 shadow-inner">
+            <div className="flex justify-between items-center text-xs font-semibold">
+              <span className="text-[var(--text-primary)] flex items-center gap-1.5 truncate max-w-[280px]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500 flex-shrink-0" />
+                {uploadStage === "server_processing" || progress >= 100
+                  ? "Upload Complete • Initiating AI Pipeline..."
+                  : `Uploading (${(loadedBytes / (1024 * 1024)).toFixed(1)} MB / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB)...`}
+              </span>
+              <span className="text-amber-700 dark:text-amber-400 font-bold font-mono text-sm">{progress}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-stone-800 overflow-hidden">
+
+            <div className="h-2 w-full rounded-full bg-stone-800/90 overflow-hidden relative">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] to-[#b45309] transition-all duration-300"
-                style={{ width: `${progress}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-[#9b2c2c] via-[#d97706] to-[#f59e0b] transition-all duration-200"
+                style={{ width: `${Math.max(progress, 3)}%` }}
               />
+              {progress >= 100 && (
+                <div className="absolute inset-0 bg-white/20 animate-pulse rounded-full" />
+              )}
+            </div>
+
+            <div className="flex justify-between items-center text-[10px] text-[var(--text-muted)] font-mono pt-0.5">
+              <span>
+                {totalBytes > 0 ? `${((loadedBytes / totalBytes) * 100).toFixed(0)}% uploaded` : "Streaming file..."}
+              </span>
+              <span>
+                {uploadStage === "server_processing" || progress >= 100
+                  ? "Queuing Whisper AI & Diarization"
+                  : "Streaming to cloud storage"}
+              </span>
             </div>
           </div>
         )}
@@ -443,7 +534,10 @@ function MeetingUploadScreen({
         >
           {uploading ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin text-amber-200" /> Uploading & Initiating Pipeline...
+              <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
+              {uploadStage === "server_processing" || progress >= 100
+                ? "Initiating AI Pipeline..."
+                : `Uploading File (${progress}%)...`}
             </>
           ) : (
             <>
@@ -456,7 +550,7 @@ function MeetingUploadScreen({
   );
 }
 
-// ── Meeting Processing Screen Component ──────────────────────────────────────
+// ── Full-Width Executive AI Processing Cockpit Screen ─────────────────────────
 function MeetingProcessingScreen({
   meeting,
   onRetry,
@@ -466,112 +560,501 @@ function MeetingProcessingScreen({
   onRetry: () => void;
   retrying: boolean;
 }) {
-  const isFailed = meeting.status === "failed";
-  const progressPercent = Math.max(meeting.progress || 0, 8);
+  const queryClient = useQueryClient();
+  const { progressData } = useProcessingProgress(meeting.id);
+  const [popupDismissed, setPopupDismissed] = useState(false);
 
-  const steps = [
-    { label: "Audio Uploaded", done: true },
-    { label: "Whisper Transcription", done: progressPercent >= 30 },
-    { label: "Speaker Diarization", done: progressPercent >= 60 },
-    { label: "Multi-Agent AI Intelligence", done: progressPercent >= 90 },
+  // Poll worker status every 2 seconds while on processing screen
+  const { data: workerStatus } = useQuery({
+    queryKey: ["worker-status"],
+    queryFn: () => meetingWorkspaceService.getWorkerStatus(),
+    refetchInterval: 2000,
+  });
+
+  // Continuously invalidate & poll meeting details every 1.5s while processing
+  useEffect(() => {
+    const interval = setInterval(() => {
+      queryClient.invalidateQueries({ queryKey: ["meeting", meeting.id] });
+    }, 1500);
+    return () => clearInterval(interval);
+  }, [meeting.id, queryClient]);
+
+  // Auto-invalidate query when WebSocket progress or completion event fires
+  useEffect(() => {
+    if (progressData) {
+      if (progressData.event === "COMPLETED" || progressData.progress >= 100) {
+        queryClient.invalidateQueries({ queryKey: ["meeting", meeting.id] });
+      }
+    }
+  }, [progressData, meeting.id, queryClient]);
+
+  const isFailed = meeting.status === "failed";
+  const isQueued = meeting.status === "queued" || meeting.status === "uploaded";
+  
+  // GPU is active if the backend worker heartbeat is positive OR we have active progress > 0 OR status is actively processing
+  const isGpuActive =
+    workerStatus?.gpu_worker_active === true ||
+    (progressData?.progress !== undefined && progressData.progress > 0) ||
+    (!isQueued && meeting.status === "processing");
+
+  const rawProgress = progressData?.progress !== undefined ? progressData.progress : (meeting.progress || 0);
+  const progressPercent = isFailed
+    ? 100
+    : !isGpuActive && isQueued
+    ? 0
+    : Math.min(100, Math.max(rawProgress, 12));
+
+  // Determine active stage label
+  const getStageDescription = () => {
+    if (isFailed) return "An issue occurred during pipeline execution. Review details or trigger a re-run.";
+    if (!isGpuActive && isQueued) {
+      return "AI processing is powered by your local GPU worker which is currently offline. Your meeting is safely queued and will automatically process once the GPU is turned on.";
+    }
+    if (progressPercent >= 90) return "Synthesizing multi-agent summary, executive action items, key decisions, and pgvector embeddings.";
+    if (progressPercent >= 65) return "Performing neural speaker diarization with Pyannote 3.1 & aligning multi-speaker audio segments.";
+    if (progressPercent >= 30) return "Running speech recognition with Faster-Whisper Large-v3 on GPU.";
+    if (progressPercent >= 15) return "Preprocessing audio waveform, normalizing channels, and extracting presentation video frames.";
+    return "Ingesting media stream and establishing high-priority GPU worker pipeline...";
+  };
+
+  const currentStageTitle = () => {
+    if (isFailed) return "Pipeline Execution Failed";
+    if (!isGpuActive && isQueued) return "Queued • Awaiting Local GPU";
+    if (progressPercent >= 90) return "Multi-Agent Synthesis & Vector Indexing";
+    if (progressPercent >= 65) return "Pyannote Speaker Diarization";
+    if (progressPercent >= 30) return "Whisper ASR Speech Recognition";
+    if (progressPercent >= 15) return "Audio & Video Preprocessing";
+    return "Worker Initialization";
+  };
+
+  const stages = [
+    {
+      step: 1,
+      name: "Audio Ingestion & Preprocessing",
+      desc: "Soundfile 16kHz resample & audio channel normalization",
+      done: progressPercent >= 25,
+      active: isGpuActive && progressPercent < 25 && !isFailed,
+      queued: !isGpuActive && isQueued && !isFailed,
+      icon: FileAudio,
+    },
+    {
+      step: 2,
+      name: "Whisper Speech Recognition",
+      desc: "Faster-Whisper Large-v3 automated speech-to-text",
+      done: progressPercent >= 60,
+      active: isGpuActive && progressPercent >= 25 && progressPercent < 60 && !isFailed,
+      queued: false,
+      icon: Sparkles,
+    },
+    {
+      step: 3,
+      name: "Speaker Diarization (Pyannote)",
+      desc: "Neural voice clustering & speaker turn segmentation",
+      done: progressPercent >= 80,
+      active: isGpuActive && progressPercent >= 60 && progressPercent < 80 && !isFailed,
+      queued: false,
+      icon: Users,
+    },
+    {
+      step: 4,
+      name: "Visual OCR Frame Capture",
+      desc: "EasyOCR extraction of on-screen presentation text",
+      done: progressPercent >= 88,
+      active: isGpuActive && progressPercent >= 80 && progressPercent < 88 && !isFailed,
+      queued: false,
+      icon: ImageIcon,
+    },
+    {
+      step: 5,
+      name: "Multi-Agent Intelligence Synthesis",
+      desc: "Groq LLM executive brief, decisions & action items",
+      done: progressPercent >= 95,
+      active: isGpuActive && progressPercent >= 88 && progressPercent < 95 && !isFailed,
+      queued: false,
+      icon: MessageSquare,
+    },
+    {
+      step: 6,
+      name: "Semantic Vector Embeddings",
+      desc: "Sentence-transformers indexing for interactive chat & search",
+      done: progressPercent >= 100,
+      active: isGpuActive && progressPercent >= 95 && !isFailed,
+      queued: false,
+      icon: Scale,
+    },
   ];
 
   return (
-    <BlurFade delay={0.05} inView={false}>
-      <div className="max-w-xl mx-auto mt-12 p-6 sm:p-8 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-xl shadow-2xl text-center">
-        <div className="flex justify-center mb-4">
-          {isFailed ? (
-            <div className="h-14 w-14 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
-              <AlertCircle className="h-8 w-8" />
+    <div className="w-full space-y-6 pt-1 pb-12">
+      {/* ── Local GPU Offline Modal Popup Dialog ──────── */}
+      <AnimatePresence>
+        {workerStatus !== undefined && !isGpuActive && !isFailed && !popupDismissed && isQueued && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 15 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 10 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="relative w-full max-w-lg rounded-2xl border border-amber-500/30 bg-[var(--bg-card)] p-6 sm:p-7 shadow-2xl space-y-5 overflow-hidden"
+            >
+              {/* Ambient Accent Line */}
+              <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-500 via-[#b91c1c] to-amber-600" />
+
+              {/* Close Button */}
+              <button
+                onClick={() => setPopupDismissed(true)}
+                className="absolute top-4 right-4 p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)] transition-colors cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              {/* Header with Icon */}
+              <div className="flex items-start gap-4 pr-6">
+                <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-600 dark:text-amber-400">
+                  <Cpu className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                    GPU Offline • Meeting Queued
+                  </span>
+                  <h3 className="text-lg font-bold font-serif text-[var(--text-primary)]">
+                    Local GPU Worker Offline
+                  </h3>
+                </div>
+              </div>
+
+              {/* Body Message */}
+              <div className="p-4 rounded-xl bg-[var(--bg-input)]/80 border border-[var(--border-color)] space-y-2">
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Processing is done on your local GPU which is currently <span className="font-bold text-amber-700 dark:text-amber-400">offline</span>.
+                </p>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Please wait — your meeting is queued and will be processed automatically when the GPU is turned on.
+                </p>
+              </div>
+
+              {/* Footer Actions */}
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] font-mono">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                  <span>Waiting for GPU worker...</span>
+                </div>
+                <Button
+                  onClick={() => setPopupDismissed(true)}
+                  className="px-5 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer shadow-md"
+                >
+                  Got It
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Top Full-Width Hero: Live AI Processing Cockpit Header ──────── */}
+      <BlurFade delay={0.02} inView={false}>
+        <div className="p-6 sm:p-7 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] backdrop-blur-xl shadow-xl space-y-5">
+          {/* Header Row */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-mono font-bold text-amber-700 dark:text-amber-400">
+                  MEETING #{meeting.id}
+                </span>
+                <span className="text-xs text-[var(--text-muted)]">•</span>
+                <span className="text-xs text-[var(--text-secondary)] font-medium">
+                  {new Date(meeting.created_at).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </span>
+                <span className="text-xs text-[var(--text-muted)]">•</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 font-mono">
+                  {currentStageTitle()}
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold font-serif text-[var(--text-primary)] tracking-tight">
+                {meeting.title}
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+                {getStageDescription()}
+              </p>
             </div>
-          ) : (
-            <div className="h-14 w-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-              <Loader2 className="h-8 w-8 animate-spin" />
+
+            {/* Right Status Actions & Live Equalizer */}
+            <div className="flex flex-row md:flex-col items-start md:items-end gap-3 flex-shrink-0">
+              <div className="flex items-center gap-3">
+                {!isFailed && isGpuActive && (
+                  <div className="flex items-end gap-1 h-8 p-1.5 rounded-lg bg-[var(--bg-input)] border border-[var(--border-color)]">
+                    <span className="w-1 bg-amber-500 rounded-full animate-[bounce_0.8s_ease-in-out_infinite] h-3" />
+                    <span className="w-1 bg-amber-500 rounded-full animate-[bounce_1.1s_ease-in-out_infinite] h-6" />
+                    <span className="w-1 bg-[#b91c1c] rounded-full animate-[bounce_0.7s_ease-in-out_infinite] h-4" />
+                    <span className="w-1 bg-amber-500 rounded-full animate-[bounce_0.9s_ease-in-out_infinite] h-7" />
+                    <span className="w-1 bg-amber-500 rounded-full animate-[bounce_1.2s_ease-in-out_infinite] h-5" />
+                  </div>
+                )}
+                {!isFailed && !isGpuActive && (
+                  <div className="flex items-end gap-1 h-8 p-1.5 rounded-lg bg-[var(--bg-input)] border border-[var(--border-color)] opacity-40">
+                    <span className="w-1 bg-slate-400 rounded-full h-2" />
+                    <span className="w-1 bg-slate-400 rounded-full h-2" />
+                    <span className="w-1 bg-slate-400 rounded-full h-2" />
+                    <span className="w-1 bg-slate-400 rounded-full h-2" />
+                    <span className="w-1 bg-slate-400 rounded-full h-2" />
+                  </div>
+                )}
+
+                {isFailed ? (
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-500 dark:text-rose-400 text-xs font-bold">
+                    <AlertCircle className="w-4 h-4" /> Pipeline Alert
+                  </span>
+                ) : isGpuActive ? (
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-bold shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                    <span>NVIDIA RTX 3050 GPU Active</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-500/10 border border-slate-500/30 text-slate-600 dark:text-slate-300 text-xs font-bold shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-slate-400" />
+                    <span>GPU Not Active</span>
+                  </span>
+                )}
+              </div>
+
+              {isFailed && (
+                <Button
+                  onClick={onRetry}
+                  disabled={retrying}
+                  variant="destructive"
+                  className="gap-2 px-4 py-1.5 text-xs font-bold shadow-md cursor-pointer"
+                >
+                  {retrying ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Retrying...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5" /> Retry Pipeline
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* ── Offline GPU Queued Status Banner (Inline) ──────── */}
+          {!isGpuActive && !isFailed && (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex-shrink-0">
+                  <Cpu className="w-5 h-5" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-[var(--text-primary)] font-serif">
+                    Processing is done on a local GPU • GPU is currently offline
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Your meeting is queued and will be processed automatically once the GPU worker is turned on.
+                  </p>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 flex-shrink-0 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>Queued for GPU</span>
+              </span>
+            </div>
+          )}
+
+          {/* Glowing Full-Width Progress Meter */}
+          <div className="space-y-2 pt-1">
+            <div className="flex justify-between items-center text-xs font-bold font-mono">
+              <span className="text-[var(--text-secondary)]">Pipeline Execution Progress</span>
+              <span className={isFailed ? "text-rose-500 font-bold" : !isGpuActive && isQueued ? "text-slate-500 dark:text-slate-400 text-xs font-bold" : "text-amber-700 dark:text-amber-400 text-sm font-extrabold"}>
+                {isFailed ? "Failed" : !isGpuActive && isQueued ? "Queued (0%)" : `${progressPercent}%`}
+              </span>
+            </div>
+            <div className="h-3 w-full rounded-full bg-slate-800/80 overflow-hidden relative shadow-inner p-0.5 border border-white/5">
+              <motion.div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  isFailed
+                    ? "bg-rose-500"
+                    : !isGpuActive && isQueued
+                    ? "bg-slate-600/40"
+                    : "bg-gradient-to-r from-amber-500 via-[#b91c1c] to-[#9b2c2c]"
+                }`}
+                initial={{ width: "0%" }}
+                animate={{ width: `${progressPercent}%` }}
+                transition={{ duration: 0.5, ease: "easeOut" }}
+              />
+              {!isFailed && isGpuActive && (
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-shimmer rounded-full pointer-events-none" />
+              )}
+            </div>
+          </div>
+
+          {/* Hardware & Parameter Stats Row */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[var(--border-color)]">
+            <div className="p-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)]">
+              <p className="text-[10px] text-[var(--text-muted)] font-medium">ASR Model</p>
+              <p className="text-xs font-bold text-[var(--text-primary)] font-mono truncate">Whisper Large-v3</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)]">
+              <p className="text-[10px] text-[var(--text-muted)] font-medium">Diarization Engine</p>
+              <p className="text-xs font-bold text-[var(--text-primary)] font-mono truncate">Pyannote 3.1 Neural</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)]">
+              <p className="text-[10px] text-[var(--text-muted)] font-medium">Hardware Node</p>
+              <p className={`text-xs font-bold font-mono truncate ${isGpuActive ? "text-amber-700 dark:text-amber-400" : "text-[var(--text-muted)]"}`}>
+                {isGpuActive ? "RTX 3050 (CUDA 12.9)" : "RTX 3050 (Offline)"}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)]">
+              <p className="text-[10px] text-[var(--text-muted)] font-medium">Broker Queue</p>
+              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 font-mono truncate">Render Redis Cloud</p>
+            </div>
+          </div>
+        </div>
+      </BlurFade>
+
+      {/* ── Autonomous Pipeline Execution Matrix (Horizontal Full-Width Layout) ── */}
+      <BlurFade delay={0.04} inView={false}>
+        <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-6 sm:p-7 shadow-xl backdrop-blur-xl space-y-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
+            <div className="flex items-center gap-2.5">
+              <div className={`w-2.5 h-2.5 rounded-full ${isGpuActive ? "bg-amber-500 animate-pulse" : "bg-slate-400"}`} />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] font-mono">
+                Autonomous Pipeline Matrix
+              </h3>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400">
+              6 Real-Time Stages
+            </span>
+          </div>
+
+          {/* 6 Stages Grid Aligned Horizontally Across Full Width */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 items-stretch">
+            {stages.map((stage) => {
+              const Icon = stage.icon;
+              return (
+                <div
+                  key={stage.step}
+                  className={`p-4 rounded-xl border transition-all duration-300 flex flex-col justify-between space-y-3 min-h-[160px] relative overflow-hidden group ${
+                    stage.done
+                      ? "border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/15"
+                      : stage.active
+                      ? "border-amber-500/60 bg-amber-500/10 shadow-lg shadow-amber-500/10 ring-2 ring-amber-500/30"
+                      : stage.queued
+                      ? "border-amber-500/30 bg-amber-500/5"
+                      : "border-[var(--border-color)] bg-[var(--bg-input)]/40 opacity-70"
+                  }`}
+                >
+                  {/* Top Header of Card */}
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-all ${
+                        stage.done
+                          ? "bg-emerald-500/20 text-emerald-500 font-bold"
+                          : stage.active
+                          ? "bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold animate-pulse"
+                          : stage.queued
+                          ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          : "bg-[var(--border-color)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {stage.done ? (
+                        <CheckCircle2 className="w-4 h-4" />
+                      ) : stage.active ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : stage.queued ? (
+                        <Clock className="w-4 h-4" />
+                      ) : (
+                        <span className="text-xs font-mono font-bold">{stage.step}</span>
+                      )}
+                    </div>
+
+                    {stage.active && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/30 text-[9px] font-mono font-bold text-amber-700 dark:text-amber-300 animate-pulse">
+                        LIVE
+                      </span>
+                    )}
+                    {stage.queued && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/25 text-[9px] font-mono font-bold text-amber-700 dark:text-amber-400">
+                        QUEUED
+                      </span>
+                    )}
+                    {stage.done && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                        DONE
+                      </span>
+                    )}
+                    {!stage.active && !stage.queued && !stage.done && (
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                        STAGE {stage.step}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Stage Info */}
+                  <div className="space-y-1.5 flex-1">
+                    <h4
+                      className={`text-xs font-bold leading-snug ${
+                        stage.done
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : stage.active
+                          ? "text-amber-700 dark:text-amber-300 font-extrabold"
+                          : stage.queued
+                          ? "text-amber-800 dark:text-amber-300 font-semibold"
+                          : "text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {stage.name}
+                    </h4>
+                    <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed line-clamp-3">
+                      {stage.desc}
+                    </p>
+                  </div>
+
+                  {/* Active Indicator Line */}
+                  <div className="pt-1">
+                    {stage.active && (
+                      <div className="h-1 w-full rounded-full bg-gradient-to-r from-amber-500 to-[#b91c1c] animate-pulse" />
+                    )}
+                    {stage.queued && (
+                      <div className="h-1 w-full rounded-full bg-amber-500/30" />
+                    )}
+                    {stage.done && (
+                      <div className="h-1 w-full rounded-full bg-emerald-500/40" />
+                    )}
+                    {!stage.active && !stage.queued && !stage.done && (
+                      <div className="h-1 w-full rounded-full bg-[var(--border-color)]/30" />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Pipeline Diagnostics (if failed) */}
+          {isFailed && meeting.error_message && (
+            <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-rose-500 dark:text-rose-400 font-bold text-xs">
+                <AlertCircle className="w-4 h-4" />
+                <span>Error Diagnostics</span>
+              </div>
+              <p className="text-xs text-rose-600 dark:text-rose-300 font-mono break-words leading-relaxed bg-black/30 p-2.5 rounded-lg border border-rose-500/20">
+                {meeting.error_message}
+              </p>
             </div>
           )}
         </div>
-
-        <h2 className="text-xl font-bold text-[var(--text-primary)]">
-          {isFailed ? "Processing Encountered An Issue" : "Analyzing Meeting Intelligence"}
-        </h2>
-        <p className="text-xs text-[var(--text-secondary)] mt-1 max-w-md mx-auto">
-          {isFailed
-            ? "An error occurred during AI analysis. You can trigger a reprocessing retry."
-            : `Pipeline is running (${meeting.status.replace(/_/g, " ")}). Progress updates stream live.`}
-        </p>
-
-        {/* Progress bar */}
-        <div className="my-6 space-y-2 text-left">
-          <div className="flex justify-between text-xs font-semibold">
-            <span className="text-[var(--text-secondary)]">Pipeline Execution</span>
-            <span className={isFailed ? "text-rose-400" : "text-amber-400"}>
-              {isFailed ? "Failed" : `${meeting.progress || 0}%`}
-            </span>
-          </div>
-          <div className="h-2 w-full rounded-full bg-slate-800/80 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                isFailed
-                  ? "bg-rose-500"
-                  : "bg-gradient-to-r from-amber-500 via-[#b91c1c] to-[#7f1d1d]"
-              }`}
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Step pipeline list */}
-        <div className="grid grid-cols-2 gap-2 text-left mb-6">
-          {steps.map((step, idx) => (
-            <div
-              key={idx}
-              className={`flex items-center gap-2 p-2 rounded-lg border text-xs ${
-                step.done
-                  ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-400 font-semibold"
-                  : "border-[var(--border-color)] bg-[var(--bg-input)] text-[var(--text-muted)]"
-              }`}
-            >
-              <div
-                className={`h-4 w-4 rounded-full flex items-center justify-center text-[10px] ${
-                  step.done ? "bg-emerald-500/20 text-emerald-400 font-bold" : "bg-[var(--border-color)] text-[var(--text-muted)]"
-                }`}
-              >
-                {step.done ? "✓" : idx + 1}
-              </div>
-              <span className="truncate">{step.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {isFailed && meeting.error_message && (
-          <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300 text-left">
-            <strong>Error details:</strong> {meeting.error_message}
-          </div>
-        )}
-
-        {isFailed && (
-          <Button
-            onClick={onRetry}
-            disabled={retrying}
-            variant="destructive"
-            className="gap-2 px-6"
-          >
-            {retrying ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Retrying Analysis...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-4 w-4" /> Retry Pipeline
-              </>
-            )}
-          </Button>
-        )}
-
-        {/* Activity Logs Console */}
-        <ProcessingLogs meetingId={meeting.id} />
-      </div>
-    </BlurFade>
+      </BlurFade>
+    </div>
   );
 }
 
@@ -605,9 +1088,9 @@ export default function MeetingWorkspacePage() {
     queryFn: () => meetingWorkspaceService.getMeetingDetail(meetingId),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      if (!status) return false;
-      const isDone = ["completed", "summary_ready", "embedding_complete", "failed"].includes(status);
-      return isDone ? false : 3000;
+      if (!status) return 1500;
+      const isDone = ["completed", "summary_ready", "embedding_complete"].includes(status);
+      return isDone ? false : 1500;
     },
   });
 
@@ -645,12 +1128,6 @@ export default function MeetingWorkspacePage() {
   const [timelineFilter, setTimelineFilter] = useState<string>("all");
   const [timelineSearchQuery, setTimelineSearchQuery] = useState<string>("");
 
-  useEffect(() => {
-    if (actionItems && actionItems.length > 0) {
-      setLocalActionItems(actionItems);
-    }
-  }, [meetingId, actionItems]);
-
   const handleToggleActionStatus = async (item: ActionItem) => {
     const currentStatus = (item.status || "open").toLowerCase();
     const isCurrentlyOpen = currentStatus === "open" || currentStatus === "in_progress";
@@ -660,14 +1137,16 @@ export default function MeetingWorkspacePage() {
       prev.map((a) => (a.id === item.id ? { ...a, status: newStatus } : a))
     );
 
-    setTogglingActionId(item.id);
-    try {
-      await meetingWorkspaceService.updateActionItem(meetingId, item.id, { status: newStatus });
-      queryClient.invalidateQueries({ queryKey: ["meeting-actions", meetingId] });
-    } catch (err) {
-      console.error("Failed to update action item status:", err);
-    } finally {
-      setTogglingActionId(null);
+    if (item.id > 0) {
+      setTogglingActionId(item.id);
+      try {
+        await meetingWorkspaceService.updateActionItem(meetingId, item.id, { status: newStatus });
+        queryClient.invalidateQueries({ queryKey: ["meeting-actions", meetingId] });
+      } catch (err) {
+        console.error("Failed to update action item status:", err);
+      } finally {
+        setTogglingActionId(null);
+      }
     }
   };
 
@@ -792,57 +1271,6 @@ export default function MeetingWorkspacePage() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center p-24 space-y-4">
-        <Loader2 className="h-8 w-8 text-amber-500 animate-spin" />
-        <p className="text-xs text-[var(--text-muted)]">Loading meeting intelligence workspace...</p>
-      </div>
-    );
-  }
-
-  if (error || !meeting) {
-    return (
-      <div className="py-12">
-        <EmptyState
-          variant="error"
-          title="Meeting Not Found"
-          description="The meeting you are trying to access does not exist or you do not have permission to view it."
-          action={{
-            label: "Back to Meetings",
-            onClick: () => router.push("/meetings"),
-            variant: "default",
-          }}
-        />
-      </div>
-    );
-  }
-
-  // ── Enforce Upload Flow ──
-  if (!meeting.file_key) {
-    return (
-      <div className="max-w-7xl mx-auto space-y-3">
-        <MeetingUploadScreen
-          meeting={meeting}
-          onUploaded={() => queryClient.invalidateQueries({ queryKey: ["meeting", meetingId] })}
-        />
-      </div>
-    );
-  }
-
-  // ── Enforce Processing Flow ──
-  if (!isComplete) {
-    return (
-      <div className="max-w-7xl mx-auto space-y-3">
-        <MeetingProcessingScreen
-          meeting={meeting}
-          onRetry={handleRetry}
-          retrying={retrying}
-        />
-      </div>
-    );
-  }
-
   // Derive full meeting summary text & parsed sections
   const activeSummaryText =
     summaries[0]?.summary ||
@@ -853,19 +1281,75 @@ export default function MeetingWorkspacePage() {
     meeting?.description ||
     "";
 
-  const parsedSummarySections = activeSummaryText
-    ? parseExecutiveSummary(activeSummaryText)
-    : [];
+  const parsedSummarySections = useMemo(
+    () => (activeSummaryText ? parseExecutiveSummary(activeSummaryText) : []),
+    [activeSummaryText]
+  );
+
+  // Synchronize localActionItems from actionItems query OR fallback to parsed summary sections
+  useEffect(() => {
+    if (actionItems && actionItems.length > 0) {
+      setLocalActionItems(
+        actionItems.map((a) => ({
+          ...a,
+          task: cleanMarkdownText(a.task || (a as any).description || ""),
+          assignee: a.assignee ? cleanMarkdownText(a.assignee) : null,
+        }))
+      );
+    } else {
+      const nextStepsSec = parsedSummarySections.find((s) => s.type === "next_steps");
+      const summaryPoints =
+        nextStepsSec?.items && nextStepsSec.items.length > 0
+          ? nextStepsSec.items
+          : nextStepsSec?.content
+          ? splitIntoBulletPoints(nextStepsSec.content)
+          : [];
+      const validPoints = summaryPoints.filter(
+        (t) =>
+          !t.toLowerCase().includes("none identified") &&
+          !t.toLowerCase().includes("no action") &&
+          !t.toLowerCase().includes("no next steps")
+      );
+      if (validPoints.length > 0) {
+        setLocalActionItems(
+          validPoints.map((text, idx) => ({
+            id: -(idx + 1),
+            meeting_id: meetingId,
+            task: capitalizeFirstLetter(text),
+            assignee: null,
+            status: "open",
+            deadline: null,
+            created_at: new Date().toISOString(),
+          }))
+        );
+      } else {
+        setLocalActionItems([]);
+      }
+    }
+  }, [meetingId, actionItems, parsedSummarySections]);
 
   // Derive Risks from intelligenceData OR parsed summary sections
   const activeRisks = (() => {
     if (intelligenceData?.risks?.risks && intelligenceData.risks.risks.length > 0) {
-      return intelligenceData.risks.risks;
+      return intelligenceData.risks.risks.map((r: any) => ({
+        ...r,
+        risk: capitalizeFirstLetter(r.risk || r.description || ""),
+        description: r.description ? capitalizeFirstLetter(r.description) : undefined,
+      }));
     }
     const riskSec = parsedSummarySections.find((s) => s.type === "risks");
     if (riskSec) {
-      if (riskSec.items && riskSec.items.length > 0) {
-        return riskSec.items.map((item) => ({
+      const points =
+        riskSec.items && riskSec.items.length > 0
+          ? riskSec.items
+          : riskSec.content
+          ? splitIntoBulletPoints(riskSec.content)
+          : [];
+      const validPoints = points.filter(
+        (item) => !item.toLowerCase().includes("none identified") && !item.toLowerCase().includes("no risk")
+      );
+      if (validPoints.length > 0) {
+        return validPoints.map((item) => ({
           risk: capitalizeFirstLetter(item),
           severity:
             item.toLowerCase().includes("compliance") ||
@@ -876,14 +1360,6 @@ export default function MeetingWorkspacePage() {
               : "medium",
           mitigation: null,
         }));
-      } else if (riskSec.content) {
-        return [
-          {
-            risk: capitalizeFirstLetter(riskSec.content),
-            severity: "high",
-            mitigation: null,
-          },
-        ];
       }
     }
     return [];
@@ -899,31 +1375,41 @@ export default function MeetingWorkspacePage() {
         ? splitIntoBulletPoints(summaryDecSec.content)
         : [];
 
-    if (summaryPoints.length > 0) {
-      return summaryPoints.map((text, i) => {
+    const validSummaryPoints = summaryPoints.filter(
+      (t) =>
+        !t.toLowerCase().includes("none identified") &&
+        !t.toLowerCase().includes("no decisions") &&
+        !t.toLowerCase().includes("no consensus")
+    );
+
+    if (validSummaryPoints.length > 0) {
+      return validSummaryPoints.map((text, i) => {
+        const cleanText = capitalizeFirstLetter(text);
         const match = keyDecisions.find((kd) =>
-          (kd.decision || kd.description || "")
+          cleanMarkdownText(kd.decision || kd.description || "")
             .toLowerCase()
-            .includes(text.toLowerCase().slice(0, 20))
+            .includes(cleanText.toLowerCase().slice(0, 20))
         );
         return {
           id: match?.id || i + 1,
-          decision: capitalizeFirstLetter(text),
-          description: match?.description || null,
-          speaker: match?.speaker || null,
+          decision: cleanText,
+          description: match?.description ? cleanMarkdownText(match.description) : null,
+          speaker: match?.speaker ? cleanMarkdownText(match.speaker) : null,
           timestamp: match?.timestamp || null,
         };
       });
     }
 
     if (keyDecisions.length > 0) {
-      return keyDecisions.map((kd) => ({
-        id: kd.id,
-        decision: capitalizeFirstLetter(kd.decision || kd.description || ""),
-        description: kd.description || null,
-        speaker: kd.speaker || null,
-        timestamp: kd.timestamp || null,
-      }));
+      return keyDecisions
+        .map((kd) => ({
+          id: kd.id,
+          decision: capitalizeFirstLetter(kd.decision || kd.description || ""),
+          description: kd.description ? cleanMarkdownText(kd.description) : null,
+          speaker: kd.speaker ? cleanMarkdownText(kd.speaker) : null,
+          timestamp: kd.timestamp || null,
+        }))
+        .filter((kd) => kd.decision && !kd.decision.toLowerCase().includes("none identified"));
     }
 
     return [];
@@ -1027,7 +1513,7 @@ export default function MeetingWorkspacePage() {
         const seg = transcriptSegments[i];
         const segTs =
           seg.start_time ??
-          (meeting.duration ? (i / transcriptSegments.length) * meeting.duration : i * 25);
+          (meeting?.duration ? (i / transcriptSegments.length) * meeting.duration : i * 25);
         const speakerChanged = seg.speaker && seg.speaker !== lastSpeaker;
         const timeGap = segTs - lastRecordedTs;
 
@@ -1055,7 +1541,7 @@ export default function MeetingWorkspacePage() {
         let ts = 0;
         if (typeof dec.timestamp === "number") ts = dec.timestamp;
         else if (typeof dec.timestamp === "string") ts = parseFloat(dec.timestamp) || 0;
-        else if (meeting.duration) {
+        else if (meeting?.duration) {
           ts = Math.round(((idx + 1) / (displayDecisions.length + 1)) * meeting.duration * 0.75 + 60);
         } else {
           ts = (idx + 1) * 200;
@@ -1077,7 +1563,7 @@ export default function MeetingWorkspacePage() {
     if (localActionItems && localActionItems.length > 0) {
       localActionItems.slice(0, 10).forEach((item, idx) => {
         let ts = 0;
-        if (meeting.duration) {
+        if (meeting?.duration) {
           ts = Math.round(((idx + 1) / (localActionItems.length + 1)) * meeting.duration * 0.85 + 90);
         } else {
           ts = (idx + 1) * 240;
@@ -1102,7 +1588,7 @@ export default function MeetingWorkspacePage() {
       activeRisks.forEach((r: any, idx: number) => {
         const riskText = typeof r === "string" ? r : r.risk || r.title || "";
         let ts = 0;
-        if (meeting.duration) {
+        if (meeting?.duration) {
           ts = Math.round(((idx + 1) / (activeRisks.length + 1)) * meeting.duration * 0.6 + 45);
         } else {
           ts = (idx + 1) * 160;
@@ -1137,7 +1623,7 @@ export default function MeetingWorkspacePage() {
     }
 
     // 7. Add Meeting Adjournment
-    if (meeting.duration && meeting.duration > 60) {
+    if (meeting?.duration && meeting.duration > 60) {
       addEvent(
         meeting.duration,
         "Meeting Adjourned & Summary Concluded",
@@ -1166,6 +1652,57 @@ export default function MeetingWorkspacePage() {
     { id: "risks", label: "Risks", icon: ShieldAlert, count: activeRisks.length },
     { id: "ocr", label: "OCR Slides", icon: ImageIcon, count: ocrResults.length },
   ];
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-24 space-y-4">
+        <Loader2 className="h-8 w-8 text-amber-500 animate-spin" />
+        <p className="text-xs text-[var(--text-muted)]">Loading meeting intelligence workspace...</p>
+      </div>
+    );
+  }
+
+  if (error || !meeting) {
+    return (
+      <div className="py-12">
+        <EmptyState
+          variant="error"
+          title="Meeting Not Found"
+          description="The meeting you are trying to access does not exist or you do not have permission to view it."
+          action={{
+            label: "Back to Meetings",
+            onClick: () => router.push("/meetings"),
+            variant: "default",
+          }}
+        />
+      </div>
+    );
+  }
+
+  // ── Enforce Upload Flow ──
+  if (!meeting.file_key) {
+    return (
+      <div className="max-w-7xl mx-auto space-y-3">
+        <MeetingUploadScreen
+          meeting={meeting}
+          onUploaded={() => queryClient.invalidateQueries({ queryKey: ["meeting", meetingId] })}
+        />
+      </div>
+    );
+  }
+
+  // ── Enforce Processing Flow ──
+  if (!isComplete) {
+    return (
+      <div className="max-w-7xl mx-auto space-y-3">
+        <MeetingProcessingScreen
+          meeting={meeting}
+          onRetry={handleRetry}
+          retrying={retrying}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto space-y-3 sm:space-y-3.5">
@@ -1935,6 +2472,11 @@ export default function MeetingWorkspacePage() {
                   {/* Render Parsed Structured Sections */}
                   {parsedSections.map((sec, idx) => {
                     if (sec.type === "decisions") {
+                      const decItems = (sec.items && sec.items.length > 0
+                        ? sec.items
+                        : splitIntoBulletPoints(sec.content)
+                      ).filter((t) => !t.toLowerCase().includes("no decision") && !t.toLowerCase().includes("none identified"));
+
                       return (
                         <div
                           key={idx}
@@ -1942,49 +2484,17 @@ export default function MeetingWorkspacePage() {
                         >
                           <div className="flex items-center justify-between border-b border-amber-500/20 pb-2.5">
                             <h4 className="font-bold text-amber-600 dark:text-amber-400 text-sm sm:text-base flex items-center gap-2">
-                              <Scale className="h-4 w-4" /> {sec.title}
+                              <Scale className="h-4 w-4" /> {toTitleCase(sec.title)}
                             </h4>
                             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                               Decisions & Consensus
                             </span>
                           </div>
-                          {sec.items && sec.items.length > 0 ? (
+                          {decItems.length > 0 ? (
                             <ul className="space-y-2 pt-1">
-                              {sec.items.map((item, i) => (
+                              {decItems.map((item, i) => (
                                 <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)]">
                                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500 mt-2 flex-shrink-0" />
-                                  <span className="leading-relaxed">{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-line">
-                              {capitalizeFirstLetter(sec.content)}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    if (sec.type === "risks") {
-                      return (
-                        <div
-                          key={idx}
-                          className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.03] dark:bg-rose-950/[0.1] p-5 sm:p-6 space-y-3.5 shadow-sm"
-                        >
-                          <div className="flex items-center justify-between border-b border-rose-500/20 pb-2.5">
-                            <h4 className="font-bold text-rose-600 dark:text-rose-400 text-sm sm:text-base flex items-center gap-2">
-                              <ShieldAlert className="h-4 w-4" /> {toTitleCase(sec.title)}
-                            </h4>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
-                              Risks & Blockers
-                            </span>
-                          </div>
-                          {sec.items && sec.items.length > 0 ? (
-                            <ul className="space-y-2 pt-1">
-                              {sec.items.map((item, i) => (
-                                <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)]">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500 mt-2 flex-shrink-0" />
                                   <span className="leading-relaxed">{capitalizeFirstLetter(item)}</span>
                                 </li>
                               ))}
@@ -1998,7 +2508,56 @@ export default function MeetingWorkspacePage() {
                       );
                     }
 
+                    if (sec.type === "risks") {
+                      const riskItems = (sec.items && sec.items.length > 0
+                        ? sec.items
+                        : splitIntoBulletPoints(sec.content)
+                      ).filter((item) => item.length > 0);
+
+                      const realRiskItems = riskItems.filter(
+                        (item) => !item.toLowerCase().includes("none identified") && !item.toLowerCase().includes("no risk") && !item.toLowerCase().includes("none reported")
+                      );
+
+                      const hasRealRisks = realRiskItems.length > 0 && !sec.content.toLowerCase().includes("none identified");
+
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.03] dark:bg-rose-950/[0.1] p-5 sm:p-6 space-y-3.5 shadow-sm"
+                        >
+                          <div className="flex items-center justify-between border-b border-rose-500/20 pb-2.5">
+                            <h4 className="font-bold text-rose-600 dark:text-rose-400 text-sm sm:text-base flex items-center gap-2">
+                              <ShieldAlert className="h-4 w-4" /> {toTitleCase(sec.title)}
+                            </h4>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
+                              {hasRealRisks ? "Risks & Blockers" : "Session Clear"}
+                            </span>
+                          </div>
+                          {hasRealRisks ? (
+                            <ul className="space-y-2 pt-1">
+                              {realRiskItems.map((item, i) => (
+                                <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)]">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500 mt-2 flex-shrink-0" />
+                                  <span className="leading-relaxed">{capitalizeFirstLetter(item)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 flex items-center gap-2 pt-1 font-medium">
+                              <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
+                              No active risks, blockers, or critical vulnerabilities were identified during this session.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    }
+
                     if (sec.type === "next_steps") {
+                      const nextItems = (sec.items && sec.items.length > 0
+                        ? sec.items
+                        : splitIntoBulletPoints(sec.content)
+                      ).filter((t) => !t.toLowerCase().includes("none identified") && !t.toLowerCase().includes("no next steps") && !t.toLowerCase().includes("no action"));
+
                       return (
                         <div
                           key={idx}
@@ -2012,9 +2571,9 @@ export default function MeetingWorkspacePage() {
                               Next Steps & Actions
                             </span>
                           </div>
-                          {sec.items && sec.items.length > 0 ? (
+                          {nextItems.length > 0 ? (
                             <ul className="space-y-2 pt-1">
-                              {sec.items.map((item, i) => (
+                              {nextItems.map((item, i) => (
                                 <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)]">
                                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 mt-2 flex-shrink-0" />
                                   <span className="leading-relaxed">{capitalizeFirstLetter(item)}</span>

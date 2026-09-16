@@ -43,12 +43,20 @@ function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen text-[var(--text-primary)] relative overflow-x-hidden">
-      {/* Ambient glassmorphic light glow effects — Elegant Luxury Wine & Amber Aura */}
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-[15%] -left-[10%] h-[600px] w-[600px] rounded-full bg-amber-600/[0.08] dark:bg-amber-800/[0.06] blur-[140px] animate-float-orb-slow" />
-        <div className="absolute top-[20%] -right-[8%] h-[640px] w-[640px] rounded-full bg-red-800/[0.07] dark:bg-red-950/[0.12] blur-[150px] animate-float-orb-alt" />
-        <div className="absolute -bottom-[10%] left-[20%] h-[580px] w-[580px] rounded-full bg-[#9b2c2c]/[0.06] dark:bg-[#7f1d1d]/[0.08] blur-[130px] animate-float-orb" />
-        <div className="absolute top-[50%] left-[3%] h-[440px] w-[440px] rounded-full bg-amber-500/[0.06] dark:bg-amber-950/[0.07] blur-[120px]" />
+      {/* Ambient glassmorphic light glow effects — Elegant Luxury Wine & Amber Aura (GPU hardware-accelerated) */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden transform-gpu" aria-hidden="true">
+        <div
+          className="absolute -top-[15%] -left-[10%] h-[560px] w-[560px] rounded-full bg-amber-600/[0.07] dark:bg-amber-800/[0.05] blur-[90px] will-change-transform animate-float-orb-slow"
+          style={{ transform: "translate3d(0,0,0)" }}
+        />
+        <div
+          className="absolute top-[20%] -right-[8%] h-[580px] w-[580px] rounded-full bg-red-800/[0.06] dark:bg-red-950/[0.10] blur-[100px] will-change-transform animate-float-orb-alt"
+          style={{ transform: "translate3d(0,0,0)" }}
+        />
+        <div
+          className="absolute -bottom-[10%] left-[20%] h-[520px] w-[520px] rounded-full bg-[#9b2c2c]/[0.05] dark:bg-[#7f1d1d]/[0.07] blur-[90px] will-change-transform animate-float-orb"
+          style={{ transform: "translate3d(0,0,0)" }}
+        />
       </div>
 
       {/* Sidebar (handles desktop fixed + mobile slide-out drawer) */}

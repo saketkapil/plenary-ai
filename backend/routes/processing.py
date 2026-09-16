@@ -273,6 +273,37 @@ async def get_celery_ping_status(task_id: str) -> dict:
 
 
 @router.get(
+    "/worker-status",
+    status_code=status.HTTP_200_OK,
+    summary="Check GPU Celery worker heartbeat and queue status",
+)
+async def get_gpu_worker_status() -> dict:
+    """Fast non-blocking check if the local GPU worker is active via Redis heartbeat."""
+    is_active = False
+    queue_len = 0
+    try:
+        from backend.tasks import _get_redis_client
+        r = _get_redis_client()
+        hb = r.get("plenary:gpu_worker:heartbeat")
+        queue_len = r.llen("celery") or 0
+        is_active = hb is not None
+    except Exception as exc:
+        logger.debug("GPU worker status check failed: %s", exc)
+
+    return {
+        "gpu_worker_active": is_active,
+        "worker_name": "NVIDIA RTX 3050 (CUDA 12.9)",
+        "queue_length": queue_len,
+        "status": "active" if is_active else "offline",
+        "message": (
+            "Local GPU worker is active and accepting tasks."
+            if is_active
+            else "Local GPU worker is offline. Queued tasks will process once the worker is started."
+        ),
+    }
+
+
+@router.get(
     "/{meeting_id}/status",
     response_model=MeetingStatusResponse,
     status_code=status.HTTP_200_OK,
@@ -284,6 +315,15 @@ async def get_processing_status(
     current_user: User = Depends(get_current_user),
 ) -> MeetingStatusResponse:
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
+
+    gpu_worker_active = False
+    try:
+        from backend.tasks import _get_redis_client
+        r = _get_redis_client()
+        gpu_worker_active = r.get("plenary:gpu_worker:heartbeat") is not None
+    except Exception:
+        pass
+
     return MeetingStatusResponse(
         meeting_id=meeting.id,
         status=MeetingStatus(meeting.status),
@@ -293,6 +333,7 @@ async def get_processing_status(
         error_message=meeting.error_message,
         retry_count=meeting.retry_count or 0,
         last_retry_at=meeting.last_retry_at,
+        gpu_worker_active=gpu_worker_active,
     )
 
 

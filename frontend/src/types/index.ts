@@ -26,6 +26,8 @@ export interface AuthResponse {
 
 // ── Meeting ──────────────────────────────────────────────────────────────────
 export type MeetingStatus =
+  | "created"
+  | "pending"
   | "uploaded"
   | "queued"
   | "processing"
@@ -46,6 +48,7 @@ export interface Meeting {
   description?: string | null;
   status: MeetingStatus;
   progress: number;
+  file_key?: string | null;
   file_size?: number | null;
   mime_type?: string | null;
   created_at: string;

@@ -36,4 +36,6 @@ Comprehensive, multi-paragraph markdown summary with section headers for Executi
 4. Preserve speaker attribution in detailed_summary where relevant.
 5. topic_summaries: minimum 1, maximum 8. Reflect actual conversation threads.
 6. total for all arrays must equal len(that array).
+7. Do NOT use markdown bold asterisks (**) inside bullet points or decision descriptions.
+8. For risks, if none were mentioned, write "- None identified in this session." Never invent risks.
 """

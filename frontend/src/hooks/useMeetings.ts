@@ -8,7 +8,16 @@ export function useMeetings() {
   const meetingsQuery = useQuery<Meeting[]>({
     queryKey: ["meetings"],
     queryFn: () => meetingService.getMeetings(),
-    refetchInterval: 5000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      const hasActive = data.some((m) =>
+        ["processing", "queued", "transcribing", "diarizing", "embedding", "uploaded", "ocr_processing", "chunking"].includes(
+          m.status?.toLowerCase() || ""
+        )
+      );
+      return hasActive ? 3000 : false;
+    },
   });
 
   const createMeetingMutation = useMutation({

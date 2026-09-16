@@ -145,7 +145,7 @@ async def create_meeting(
         title=meeting_in.title,
         description=meeting_in.description,
         uploaded_by=current_user.id,
-        status=MeetingStatus.UPLOADED.value,
+        status=MeetingStatus.CREATED.value,
         progress=0,
     )
     db.add(new_meeting)

@@ -76,12 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(storedToken);
       if (storedUser) {
         try {
-          setUser(JSON.parse(storedUser));
+          const parsed = JSON.parse(storedUser);
+          setUser(parsed);
+          setIsLoading(false); // Instant mount without white screen
         } catch {
           sessionStorage.removeItem("planery_user");
         }
       }
-      // Verify token is still valid with backend via /me
+      // Revalidate token in the background with backend via /me
       api
         .get<User>("/me", {
           headers: { Authorization: `Bearer ${storedToken}` },

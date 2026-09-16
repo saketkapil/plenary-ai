@@ -16,6 +16,9 @@ export function getStatusBadgeConfig(status: string): StatusConfig {
   const normalized = (status || "").toLowerCase();
 
   switch (normalized) {
+    case "created":
+    case "pending":
+      return { label: "Created", className: "badge-created", dotColor: "#94A3B8" };
     case "completed":
       return { label: "Completed", className: "badge-completed", dotColor: "#34D399" };
     case "summary_ready":

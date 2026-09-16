@@ -55,6 +55,15 @@ export interface ProcessingStatusResponse {
   completed_at?: string | null;
   error_message?: string | null;
   retry_count: number;
+  gpu_worker_active?: boolean;
+}
+
+export interface WorkerStatusResponse {
+  gpu_worker_active: boolean;
+  worker_name?: string;
+  queue_length?: number;
+  status?: string;
+  message?: string;
 }
 
 export interface ProcessingLogItem {
@@ -166,6 +175,15 @@ export const meetingWorkspaceService = {
       capabilities: ["summarizer", "action_item", "decision", "risk", "insights", "recommendations"],
     });
     return data.result || data;
+  },
+
+  async getWorkerStatus(): Promise<WorkerStatusResponse> {
+    try {
+      const { data } = await api.get<WorkerStatusResponse>("/meetings/worker-status");
+      return data;
+    } catch {
+      return { gpu_worker_active: false, status: "offline" };
+    }
   },
 
   async sendChatMessage(id: number, question: string): Promise<ChatMessageResponse> {
