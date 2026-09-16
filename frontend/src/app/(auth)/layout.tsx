@@ -128,10 +128,10 @@ function AuthLayoutContent({ children }: { children: ReactNode }) {
       <footer className="relative z-10 w-full py-5 px-4 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-stone-600 dark:text-stone-400 border-t border-[#F5E8D2] dark:border-amber-500/20 bg-white/70 dark:bg-[#151311]/90 backdrop-blur-sm transition-colors">
         <div className="flex items-center gap-1.5 text-stone-700 dark:text-stone-300 font-medium">
           <ShieldCheck className="h-4 w-4 text-amber-700 dark:text-amber-500/80" />
-          <span>Enterprise-grade AES-256 encryption</span>
+          <span>SSL / TLS 256-bit Encrypted</span>
         </div>
         <span className="hidden sm:inline text-stone-400 dark:text-stone-700">•</span>
-        <span>SOC-2 Type II Compliant</span>
+        <span>Secure Cloud Infrastructure</span>
         <span className="hidden sm:inline text-stone-400 dark:text-stone-700">•</span>
         <span>© {new Date().getFullYear()} Plenary AI Inc. All rights reserved.</span>
       </footer>
