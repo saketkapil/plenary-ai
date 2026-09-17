@@ -5,8 +5,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 from backend.database.database import get_db, SessionLocal
-from backend.services.agents.orchestrator import run_meeting_intelligence
-from backend.services.agents.schemas import AgentCapability, MeetingIntelligenceResult
+from backend.services.agents.schemas import MeetingIntelligenceResult
 from backend.models.meeting import Meeting
 from backend.auth.dependencies import get_current_user
 from backend.models.user import User
@@ -58,6 +57,8 @@ async def get_meeting_intelligence(
     # Orchestrator uses sync SQLAlchemy — open a dedicated sync session
     sync_db = SessionLocal()
     try:
+        from backend.services.agents.orchestrator import run_meeting_intelligence
+        from backend.services.agents.schemas import AgentCapability
         intelligence_result = run_meeting_intelligence(
             meeting_id=meeting_id,
             requested_caps=[

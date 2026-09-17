@@ -47,6 +47,7 @@ from backend.models.user import User
 from backend.middleware.rate_limit import limiter
 from backend.config import settings
 from backend.tasks import process_meeting, ping  # Celery tasks
+from backend.services.notification_service import notification_service
 
 from backend.schemas.action_item import ActionItemUpdate, ActionItemResponse
 from backend.schemas.processing import (
@@ -188,6 +189,12 @@ async def enqueue_processing(
             task.id,
             process_meeting.name,
             meeting_id,
+        )
+        notification_service.notify_meeting_queued(
+            meeting_id=meeting.id,
+            title=meeting.title,
+            user_email=getattr(current_user, "email", None),
+            file_name=getattr(meeting, "file_name", None),
         )
     except Exception as exc:
         logger.error(
@@ -417,6 +424,12 @@ async def retry_processing(
             process_meeting.name,
             meeting_id,
             new_retry_count,
+        )
+        notification_service.notify_meeting_queued(
+            meeting_id=meeting.id,
+            title=meeting.title,
+            user_email=getattr(current_user, "email", None),
+            file_name=getattr(meeting, "file_name", None),
         )
     except Exception as exc:
         logger.error(

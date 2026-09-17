@@ -20,17 +20,17 @@ from sqlalchemy.orm import Session
 from backend.auth.dependencies import get_current_user
 from backend.database.database import SessionLocal
 from backend.models.user import User
-from backend.services.assistant.assistant_service import PlatformAssistantService, AssistantResult
 
 router = APIRouter(prefix="/assistant", tags=["Assistant"])
 logger = logging.getLogger(__name__)
 
-_assistant_service: PlatformAssistantService | None = None
+_assistant_service = None
 
 
-def _get_assistant_service() -> PlatformAssistantService:
+def _get_assistant_service():
     global _assistant_service
     if _assistant_service is None:
+        from backend.services.assistant.assistant_service import PlatformAssistantService
         _assistant_service = PlatformAssistantService()
     return _assistant_service
 

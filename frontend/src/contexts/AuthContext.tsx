@@ -108,13 +108,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (credentials: UserLogin) => {
     try {
       const data = await authService.login(credentials);
-      const { access_token } = data;
+      const { access_token, user: embeddedUser } = data;
 
       setCookie("planery_token", access_token, 7); // Store token in cookie for 7 days
       setToken(access_token);
 
-      // Fetch profile
-      const profile = await authService.getCurrentUser(access_token);
+      // Use embedded profile if returned (single round-trip); fallback to /me
+      const profile = embeddedUser || (await authService.getCurrentUser(access_token));
       setUser(profile);
       sessionStorage.setItem("planery_user", JSON.stringify(profile));
       showToast("Welcome back! Signed in successfully.", "success");

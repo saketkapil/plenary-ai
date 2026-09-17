@@ -43,6 +43,12 @@ class Settings:
     )
 
     # ==========================
+    # Admin Push Notifications (ntfy.sh)
+    # ==========================
+    NTFY_SERVER: str = os.getenv("NTFY_SERVER", "https://ntfy.sh")
+    NTFY_TOPIC: str = os.getenv("NTFY_TOPIC", "")
+
+    # ==========================
     # Supabase Storage
     # ==========================
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")

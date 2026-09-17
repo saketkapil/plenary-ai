@@ -54,11 +54,7 @@ import backend.database.database as _db_module
 from backend.models.meeting import Meeting, MeetingStatus
 from backend.models.processing_log import ProcessingLog, LogLevel
 
-# Use MeetingProcessingPipeline (Phase 3+ orchestrator) — the canonical pipeline
-# with transcription, diarization, OCR, chunking, and embeddings.
-# ProcessingService (old path) ends at SUMMARY_READY with no chunks/embeddings.
-from backend.services.ai.pipeline import MeetingProcessingPipeline
-from backend.services.processing_service import ProcessingService
+from backend.services.notification_service import notification_service
 
 logger = get_task_logger(__name__)
 
@@ -190,6 +186,18 @@ def _add_processing_log(
 # ---------------------------------------------------------------------------
 
 
+def _get_meeting_title(meeting_id: int) -> Optional[str]:
+    """Retrieve meeting title safely for notifications without throwing."""
+    db = _db_module.SessionLocal()
+    try:
+        meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
+        return meeting.title if meeting else None
+    except Exception:
+        return None
+    finally:
+        db.close()
+
+
 class ProcessMeetingTask(Task):
     """
     Custom base Task class.
@@ -209,6 +217,12 @@ class ProcessMeetingTask(Task):
                 event=MeetingStatus.FAILED.value,
                 progress=0,
                 error=error_str[:500],
+            )
+            title = _get_meeting_title(meeting_id)
+            notification_service.notify_processing_failed(
+                meeting_id=meeting_id,
+                title=title,
+                error=error_str,
             )
         super().on_failure(exc, task_id, args, kwargs, einfo)
 
@@ -271,6 +285,9 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
     """
     logger.info("process_meeting started — meeting_id=%d", meeting_id)
 
+    # Fetch meeting title safely for notifications
+    meeting_title = _get_meeting_title(meeting_id)
+
     # ── 1. Publish initial QUEUED event ──────────────────────────────────
     _publish_event(
         meeting_id=meeting_id,
@@ -282,6 +299,16 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
         stage="task_started",
         message=f"Celery task started (attempt {self.request.retries + 1}/{settings.CELERY_MAX_RETRIES + 1})",
     )
+
+    # Prevent duplicate start notifications during Celery retry backoffs
+    if getattr(self.request, "retries", 0) == 0:
+        _provider_hint = os.environ.get("AI_PROVIDER", getattr(settings, "AI_PROVIDER", "real")).lower().strip()
+        notification_service.notify_processing_started(
+            meeting_id=meeting_id,
+            title=meeting_title,
+            device=settings.AI_DEVICE,
+            provider=_provider_hint,
+        )
 
     # ── 2. Delegate to the appropriate pipeline ──────────────────────
     # AI_PROVIDER=real  → MeetingProcessingPipeline (full pipeline with
@@ -305,6 +332,7 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             _provider = "mock"
 
         if _provider == "real":
+            from backend.services.ai.pipeline import MeetingProcessingPipeline
             pipeline = MeetingProcessingPipeline()
             result = pipeline.process_meeting(meeting_id)
             final_status = MeetingStatus.EMBEDDING_COMPLETE.value if result else MeetingStatus.FAILED.value
@@ -314,6 +342,7 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             # Pass MockAI() explicitly so ProcessingService never reads the
             # frozen settings.AI_PROVIDER (which may be "real" from .env).
             from backend.services.ai.mock import MockAI
+            from backend.services.processing_service import ProcessingService
             with ProcessingService(ai_client=MockAI()) as service:
                 meeting = service.process(meeting_id)
             final_status = meeting.status if meeting else MeetingStatus.SUMMARY_READY.value
@@ -329,6 +358,19 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             stage="task_completed",
             message=f"Processing completed successfully — status={final_status}",
         )
+
+        if final_status != MeetingStatus.FAILED.value:
+            notification_service.notify_processing_completed(
+                meeting_id=meeting_id,
+                title=meeting_title,
+                status=final_status,
+            )
+        else:
+            notification_service.notify_processing_failed(
+                meeting_id=meeting_id,
+                title=meeting_title,
+                error="Pipeline returned FAILED status",
+            )
 
         logger.info(
             "process_meeting completed — meeting_id=%d status=%s progress=%d",

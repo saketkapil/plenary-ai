@@ -279,8 +279,17 @@ async def upload_meeting(
     # run in the background. Poll GET /meetings/{id} for progress.
     from backend.tasks import process_meeting as _process_meeting_task
     from backend.utils.events import publish_processing_event
+    from backend.services.notification_service import notification_service
+
     publish_processing_event(updated_meeting.id, "UPLOAD_FINISHED", 0)
     _process_meeting_task.delay(updated_meeting.id)
+
+    notification_service.notify_meeting_queued(
+        meeting_id=updated_meeting.id,
+        title=updated_meeting.title,
+        user_email=getattr(current_user, "email", None),
+        file_name=getattr(file, "filename", None) or getattr(updated_meeting, "file_name", None),
+    )
 
     logger.info(
         "User %d uploaded file to meeting %d — pipeline queued",
@@ -460,7 +469,15 @@ async def reprocess_meeting(
     await db_refresh(db, meeting)
 
     from backend.tasks import process_meeting as _process_meeting_task
+    from backend.services.notification_service import notification_service
     task = _process_meeting_task.delay(meeting_id)
+
+    notification_service.notify_meeting_queued(
+        meeting_id=meeting.id,
+        title=meeting.title,
+        user_email=getattr(current_user, "email", None),
+        file_name=getattr(meeting, "file_name", None),
+    )
 
     logger.info(
         "User %d triggered reprocessing for meeting %d (task_id=%s)",

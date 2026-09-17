@@ -120,8 +120,11 @@ app.include_router(intelligence_routes.router, prefix="/api/v1")
 
 
 @app.get("/")
-def root():
-    return {"message": "Plenary AI backend is running"}
+@app.get("/health")
+@app.get("/api/v1/health")
+def health_check():
+    """Ultra-lightweight ping endpoint for pre-warming and uptime healthchecks."""
+    return {"status": "ok", "message": "Plenary AI backend is running"}
 
 
 @app.get("/files/{object_key:path}")
