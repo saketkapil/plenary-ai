@@ -76,15 +76,19 @@ def _get_model() -> object:
     except Exception as exc:
         if device == "cuda":
             logger.warning(
-                "Failed to initialize WhisperModel on CUDA (%s) — falling back to CPU",
+                "Failed to initialize WhisperModel on CUDA (%s). Attempting to clear VRAM and retry.",
                 exc,
             )
-            device = "cpu"
-            compute_type = "int8"
+            import gc
+            gc.collect()
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            
             _model_cache = WhisperModel(
                 model_size_or_path=settings.WHISPER_MODEL,
-                device="cpu",
-                compute_type="int8",
+                device=device,
+                compute_type=compute_type,
                 num_workers=settings.WHISPER_NUM_WORKERS,
                 download_root=settings.AI_MODEL_CACHE_DIR or None,
             )
@@ -93,6 +97,18 @@ def _get_model() -> object:
 
     logger.info("Whisper model loaded successfully")
     return _model_cache
+
+
+def unload_model() -> None:
+    """Free the Whisper model from GPU memory."""
+    global _model_cache
+    if _model_cache is not None:
+        logger.info("Unloading Whisper model from memory")
+        del _model_cache
+        _model_cache = None
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
 class TranscriptionService:
@@ -164,18 +180,16 @@ class TranscriptionService:
                 condition_on_previous_text=True,  # improves context continuity
             )
         except Exception as exc:
-            if "cuda" in str(exc).lower() or "cublas" in str(exc).lower():
-                logger.warning("CUDA execution failed (%s) — falling back to CPU", exc)
-                from faster_whisper import WhisperModel  # type: ignore
-
-                _model_cache = WhisperModel(
-                    model_size_or_path=settings.WHISPER_MODEL,
-                    device="cpu",
-                    compute_type="int8",
-                    num_workers=settings.WHISPER_NUM_WORKERS,
-                    download_root=settings.AI_MODEL_CACHE_DIR or None,
-                )
-                model = _model_cache
+            if "cuda" in str(exc).lower() or "cublas" in str(exc).lower() or "out of memory" in str(exc).lower():
+                logger.warning("CUDA execution failed (%s). Clearing VRAM and retrying on CUDA...", exc)
+                
+                import gc
+                gc.collect()
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                
+                # Retry exact same call on the same CUDA model
                 raw_segments, info = model.transcribe(  # type: ignore[attr-defined]
                     str(audio_path),
                     language=language,
@@ -318,6 +332,10 @@ class TranscriptionService:
             duration_seconds=total_duration,
             raw_text=raw_text,
         )
+
+    def unload_model(self) -> None:
+        """Free the Whisper model from memory."""
+        unload_model()
 
     # ------------------------------------------------------------------
     # Utility

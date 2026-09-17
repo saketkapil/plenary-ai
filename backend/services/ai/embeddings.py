@@ -31,6 +31,17 @@ logger = logging.getLogger(__name__)
 _model_cache: dict[str, object] = {}
 
 
+def unload_model() -> None:
+    """Free the embedding models from GPU memory."""
+    global _model_cache
+    if _model_cache:
+        logger.info("Unloading Embedding models from memory")
+        _model_cache.clear()
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
 class EmbeddingError(Exception):
     """Raised when embedding generation fails and retries are exhausted."""
 
@@ -145,6 +156,11 @@ class EmbeddingService:
         if self._model is None:
             self._model = self._load_model()
         return self._model
+
+    def unload_model(self) -> None:
+        """Free the model from memory."""
+        self._model = None
+        unload_model()
 
     @property
     def dimension(self) -> int:

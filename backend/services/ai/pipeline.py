@@ -181,6 +181,13 @@ class MeetingProcessingPipeline:
         self._log(db, meeting_id, "pipeline", "Pipeline started")
         db.commit()
 
+        # Ensure VRAM is completely clear before starting any pipeline stage
+        import gc
+        import torch
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
         with TempWorkspace(meeting_id) as ws:
 
             # PDF files don't have audio — skip audio stages
@@ -223,6 +230,9 @@ class MeetingProcessingPipeline:
                     f"Transcription complete — {len(transcription_result.segments)} segments, language={transcription_result.language}"); db.commit()
                 self._update_status(meeting, db, status=MeetingStatus.TRANSCRIBED, progress=40)
 
+            # Explicitly free VRAM from Whisper before Diarization
+            self._transcription.unload_model()
+
             if is_pdf:
                 from backend.services.ai.models import DiarizationResult
                 diarization_result = DiarizationResult(segments=[], num_speakers=1)
@@ -241,6 +251,9 @@ class MeetingProcessingPipeline:
                     f"Diarization complete — {diarization_result.num_speakers} speaker(s), {len(diarization_result.segments)} turns"); db.commit()
 
             self._update_status(meeting, db, status=MeetingStatus.DIARIZED, progress=65)
+
+            # Explicitly free VRAM from Pyannote before OCR and Embeddings
+            self._diarization.unload_model()
 
             # ── 4. OCR ────────────────────────────────────────────────
             publish_processing_event(meeting_id, "OCR", 65)
@@ -934,10 +947,8 @@ class MeetingProcessingPipeline:
             finally:
                 # Cleanup GPU memory regardless of success/failure
                 try:
-                    import torch
-
-                    torch.cuda.empty_cache()
-                    logger.debug("GPU cache cleared after embedding stage")
+                    embedder.unload_model()
+                    logger.debug("Embedding models unloaded and GPU cache cleared")
                 except Exception:
                     pass  # torch may not have CUDA support
 

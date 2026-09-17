@@ -98,15 +98,16 @@ def _load_audio_as_waveform_dict(audio_path: Path) -> dict:
     # Ensure float32 dtype and contiguity BEFORE converting to torch
     audio_data = np.ascontiguousarray(audio_data, dtype=np.float32)
     
-    # Convert to torch and move to correct device (same as pipeline)
-    device = torch.device(resolve_device())
-    waveform = torch.from_numpy(audio_data).to(device=device, dtype=torch.float32)
+    # Pyannote expects the full audio waveform tensor on CPU memory.
+    # The pipeline internally chunks it and transfers individual sliding windows
+    # to the GPU during inference. Moving the entire waveform to CUDA manually
+    # exhausts VRAM and triggers cuDNN engine lookup failures.
+    waveform = torch.from_numpy(audio_data).to(dtype=torch.float32)
     
     # Verify tensor properties before returning
     assert waveform.ndim == 2, f"Expected 2D tensor, got shape {waveform.shape}"
     assert waveform.dtype == torch.float32, f"Expected float32, got {waveform.dtype}"
     assert waveform.is_contiguous(), "Tensor must be contiguous"
-    assert str(waveform.device).startswith(device.type), f"Expected {device.type} tensor, got {waveform.device}"
     
     logger.debug(
         "Loaded audio: shape=%s, dtype=%s, device=%s, sample_rate=%d Hz",
@@ -224,6 +225,18 @@ def _get_pipeline() -> object:
     _pipeline_cache = pipeline
     logger.info("Pyannote pipeline loaded successfully on %s", device_str)
     return _pipeline_cache
+
+
+def unload_model() -> None:
+    """Free the Pyannote pipeline from GPU memory."""
+    global _pipeline_cache
+    if _pipeline_cache is not None:
+        logger.info("Unloading Pyannote pipeline from memory")
+        del _pipeline_cache
+        _pipeline_cache = None
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
 class SpeakerDiarizationService:
@@ -472,6 +485,10 @@ class SpeakerDiarizationService:
             segments=segments,
             num_speakers=num_speakers_detected,
         )
+
+    def unload_model(self) -> None:
+        """Free the Pyannote pipeline from memory."""
+        unload_model()
 
     @staticmethod
     def _best_speaker(
