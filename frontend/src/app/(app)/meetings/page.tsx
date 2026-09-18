@@ -306,6 +306,7 @@ function CreateMeetingModal({
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [expectedSpeakers, setExpectedSpeakers] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -317,9 +318,11 @@ function CreateMeetingModal({
     }
     setIsLoading(true);
     try {
+      const parsedSpeakers = expectedSpeakers ? parseInt(expectedSpeakers, 10) : undefined;
       const { data } = await api.post<Meeting>("/meetings", {
         title: title.trim(),
         description: description.trim() || undefined,
+        expected_speakers: parsedSpeakers && !isNaN(parsedSpeakers) && parsedSpeakers > 0 ? parsedSpeakers : undefined,
       });
       onCreated(data);
     } catch (err) {
@@ -392,6 +395,24 @@ function CreateMeetingModal({
               onChange={(e) => setDescription(e.target.value)}
               className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+              Expected speakers (optional)
+            </label>
+            <Input
+              type="number"
+              min="1"
+              max="50"
+              placeholder="Auto-detect"
+              value={expectedSpeakers}
+              onChange={(e) => setExpectedSpeakers(e.target.value)}
+              className="bg-[var(--bg-input)] border-[var(--border-color)] focus:border-amber-500 focus:ring-amber-500/20 text-[var(--text-primary)]"
+            />
+            <p className="text-[11px] text-[var(--text-muted)] mt-1">
+              Leave blank to automatically detect the number of speakers.
+            </p>
           </div>
 
           <div className="flex items-center gap-3 pt-2">

@@ -47,6 +47,7 @@ export interface Meeting {
   id: number;
   title: string;
   description?: string | null;
+  expected_speakers?: number | null;
   status: MeetingStatus;
   progress: number;
   file_key?: string | null;
@@ -72,6 +73,7 @@ export interface MeetingDetail extends Meeting {
 export interface MeetingCreate {
   title: string;
   description?: string;
+  expected_speakers?: number | null;
 }
 
 export interface MeetingProcessStatus {

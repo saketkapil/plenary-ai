@@ -265,6 +265,7 @@ class SpeakerDiarizationService:
         audio_path: Path,
         num_speakers: Optional[int] = None,
         min_speakers: Optional[int] = None,
+        expected_speakers: Optional[int] = None,
     ) -> DiarizationResult:
         """
         Run speaker diarization on *audio_path*.
@@ -274,17 +275,46 @@ class SpeakerDiarizationService:
         audio_path : Path
             Mono 16 kHz WAV produced by AudioPreprocessor.
         num_speakers : int | None
-            Exact speaker count hint.  None → pyannote auto-detects,
-            bounded by settings.DIARIZATION_MAX_SPEAKERS.
+            Exact speaker count hint. Takes absolute precedence when set.
+            None -> pyannote auto-detects, bounded by settings.DIARIZATION_MAX_SPEAKERS.
         min_speakers : int | None
-            Minimum speaker count hint.  Defaults to settings.DIARIZATION_MIN_SPEAKERS.
+            Minimum speaker count hint from settings.DIARIZATION_MIN_SPEAKERS.
+        expected_speakers : int | None
+            User-supplied expected speaker count from the meeting record.
+            Converted to Pyannote min/max_speakers constraints:
+            - 1  -> min_speakers=1, max_speakers=2
+            - N>=2 -> min_speakers=max(2, N-1), max_speakers=N+2
+            Ignored when num_speakers is explicitly provided.
 
         Returns
         -------
         DiarizationResult
         """
+        # Convert expected_speakers to min/max constraints (only when num_speakers absent)
+        effective_min = min_speakers
+        effective_max: Optional[int] = None
+
+        if num_speakers is None and expected_speakers is not None:
+            if expected_speakers == 1:
+                effective_min = 1
+                effective_max = 2
+            else:
+                effective_min = max(2, expected_speakers - 1)
+                effective_max = expected_speakers + 2
+            logger.info(
+                "[diarize] expected_speakers=%d -> min_speakers=%d, max_speakers=%d",
+                expected_speakers,
+                effective_min,
+                effective_max,
+            )
+
         with timed_stage("diarization"):
-            return self._run_diarization(audio_path, num_speakers, min_speakers)
+            return self._run_diarization(
+                audio_path,
+                num_speakers=num_speakers,
+                min_speakers=effective_min,
+                max_speakers=effective_max,
+            )
 
     def merge_with_transcript(
         self,

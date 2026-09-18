@@ -238,14 +238,17 @@ class MeetingProcessingPipeline:
                 diarization_result = DiarizationResult(segments=[], num_speakers=1)
             else:
                 publish_processing_event(meeting_id, "DIARIZING", 45)
-                self._log(db, meeting_id, "diarization", "Running speaker diarization"); db.commit()
+                exp_spk_info = f" (expected speakers: {meeting.expected_speakers})" if getattr(meeting, 'expected_speakers', None) else ""
+                self._log(db, meeting_id, "diarization", f"Running speaker diarization{exp_spk_info}"); db.commit()
                 diarize_audio_path = (
-                    preprocessing_result.normalised_path
+                    preprocessing_result.diarization_path
+                    or preprocessing_result.normalised_path
                     or preprocessing_result.processed_path
                 )
                 diarization_result = self._stage_diarize(
                     diarize_audio_path,
                     min_speakers=settings.DIARIZATION_MIN_SPEAKERS,
+                    expected_speakers=getattr(meeting, 'expected_speakers', None),
                 )
                 self._log(db, meeting_id, "diarization",
                     f"Diarization complete — {diarization_result.num_speakers} speaker(s), {len(diarization_result.segments)} turns"); db.commit()
@@ -409,19 +412,22 @@ class MeetingProcessingPipeline:
         audio_path: str,
         num_speakers: Optional[int] = None,
         min_speakers: Optional[int] = None,
+        expected_speakers: Optional[int] = None,
     ) -> DiarizationResult:
         with timed_stage("diarization"):
             try:
                 logger.info(
-                    "[diarization_stage] Starting diarization on %s (num_speakers=%s, min_speakers=%s)",
+                    "[diarization_stage] Starting diarization on %s (num_speakers=%s, min_speakers=%s, expected_speakers=%s)",
                     audio_path,
                     num_speakers,
                     min_speakers,
+                    expected_speakers,
                 )
                 result = self._diarization.diarize(
                     Path(audio_path),
                     num_speakers=num_speakers,
                     min_speakers=min_speakers,
+                    expected_speakers=expected_speakers,
                 )
                 logger.info(
                     "[diarization_stage] Complete: %d speakers, %d segments",

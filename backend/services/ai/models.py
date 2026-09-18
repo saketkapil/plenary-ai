@@ -35,6 +35,16 @@ class PreprocessingResult(BaseModel):
         None,
         description="Path to loudness-normalised WAV before noise reduction (optimal for speaker diarization)",
     )
+    diarization_path: Optional[str] = Field(
+        None,
+        description=(
+            "Path to audio preprocessed specifically for speaker diarization. "
+            "Applies conservative highpass, FFT noise reduction, room-resonance EQ, "
+            "reverb-tail gating, and EBU R128 loudness normalization so distant "
+            "room participants have comparable energy to the near-mic speaker. "
+            "The original and Whisper-transcription paths are untouched."
+        ),
+    )
     segments: List[AudioSegment] = Field(
         default_factory=list,
         description="Non-empty only when the audio was split into chunks",

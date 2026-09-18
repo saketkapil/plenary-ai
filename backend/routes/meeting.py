@@ -147,6 +147,7 @@ async def create_meeting(
         uploaded_by=current_user.id,
         status=MeetingStatus.CREATED.value,
         progress=0,
+        expected_speakers=meeting_in.expected_speakers,
     )
     db.add(new_meeting)
     await db_commit(db)
@@ -222,6 +223,8 @@ async def update_meeting(
         meeting.title = meeting_in.title
     if meeting_in.description is not None:
         meeting.description = meeting_in.description
+    if meeting_in.expected_speakers is not None:
+        meeting.expected_speakers = meeting_in.expected_speakers
 
     await db_commit(db)
     await db_refresh(db, meeting)

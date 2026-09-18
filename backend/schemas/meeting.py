@@ -30,8 +30,18 @@ from backend.schemas.ocr_result import OCRResultResponse
 
 class MeetingCreate(BaseModel):
     """Payload for POST /meetings — only user-settable fields."""
-    title:       str           = Field(..., min_length=1, max_length=255, description="Meeting title")
-    description: Optional[str] = Field(None, description="Optional meeting description")
+    title:            str           = Field(..., min_length=1, max_length=255, description="Meeting title")
+    description:      Optional[str] = Field(None, description="Optional meeting description")
+    # Optional user-provided speaker count hint for the diarization pipeline.
+    # Exposed as "Expected speakers" in the UI — users should never see
+    # min_speakers / max_speakers terminology.
+    expected_speakers: Optional[int] = Field(
+        None,
+        ge=1,
+        le=50,
+        description="Expected number of distinct speakers (optional). "
+                    "Guides the diarization model; leave blank for automatic detection.",
+    )
 
 
 class MeetingUpdate(BaseModel):
@@ -42,8 +52,14 @@ class MeetingUpdate(BaseModel):
     description, or both.  Processing fields are intentionally absent;
     clients cannot drive status transitions through this endpoint.
     """
-    title:       Optional[str] = Field(None, min_length=1, max_length=255, description="Meeting title")
-    description: Optional[str] = Field(None, description="Meeting description")
+    title:            Optional[str] = Field(None, min_length=1, max_length=255, description="Meeting title")
+    description:      Optional[str] = Field(None, description="Meeting description")
+    expected_speakers: Optional[int] = Field(
+        None,
+        ge=1,
+        le=50,
+        description="Expected number of distinct speakers (optional).",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -82,10 +98,11 @@ class MeetingResponse(BaseModel):
     Standard response for list / create / update endpoints.
     Includes processing lifecycle fields so clients can track progress.
     """
-    id:          int
-    title:       str
-    description: Optional[str] = None
-    uploaded_by: int
+    id:               int
+    title:            str
+    description:      Optional[str] = None
+    uploaded_by:      int
+    expected_speakers: Optional[int] = None
 
     # Processing lifecycle
     status:                  MeetingStatus
@@ -105,10 +122,11 @@ class MeetingDetailResponse(BaseModel):
     Detailed meeting response — GET /meetings/{id}.
     Adds file metadata on top of MeetingResponse.
     """
-    id:          int
-    title:       str
-    description: Optional[str] = None
-    uploaded_by: int
+    id:               int
+    title:            str
+    description:      Optional[str] = None
+    uploaded_by:      int
+    expected_speakers: Optional[int] = None
 
     # File information
     file_key:  Optional[str] = None

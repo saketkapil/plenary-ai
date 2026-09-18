@@ -166,18 +166,33 @@ class AudioPreprocessor:
             if duration > self.max_segment_seconds:
                 segments = self._segment(denoised_wav, work_dir, duration)
 
+            # Step 5a – conservative preprocessing specifically for diarization.
+            # Creates a separate diarization_prepared.wav that:
+            #   - removes sub-bass rumble (highpass @ 80Hz)
+            #   - attenuates room resonance / boxiness (200Hz EQ)
+            #   - applies conservative 10 dB adaptive FFT noise reduction
+            #   - softly gates reverb tails during pauses (agate)
+            #   - re-normalises to EBU R128 so far-field voices match near-mic levels
+            # Whisper continues to use denoised.wav — this path is untouched.
+            diarization_wav = work_dir / "diarization_prepared.wav"
+            diarization_path_str = self._preprocess_for_diarization(
+                normalised_wav, diarization_wav
+            )
+
             logger.info(
                 "✓ Preprocessing complete — duration=%.1fs, segments=%d, "
-                "processed_path=%s",
+                "processed_path=%s, diarization_path=%s",
                 duration,
                 len(segments),
                 denoised_wav,
+                diarization_path_str or "fallback",
             )
 
             return PreprocessingResult(
                 original_path=str(input_path),
                 processed_path=str(denoised_wav),
                 normalised_path=str(normalised_wav),
+                diarization_path=diarization_path_str,
                 segments=segments,
                 duration_seconds=duration,
                 sample_rate=self.sample_rate,
@@ -540,6 +555,86 @@ class AudioPreprocessor:
             import shutil
 
             shutil.copy2(src, dst)
+
+    # ------------------------------------------------------------------
+    # Step 5a – conservative diarization-specific preprocessing
+    # ------------------------------------------------------------------
+
+    def _preprocess_for_diarization(self, src: Path, dst: Path) -> Optional[str]:
+        """
+        Create a diarization-optimised copy of the audio using FFmpeg.
+
+        This preprocessing is applied ONLY to the audio used by the Pyannote
+        speaker-diarization pipeline. Whisper transcription continues to use
+        the denoised.wav produced by the main preprocessing chain.
+
+        Filter chain (conservative — preserves voice characteristics):
+        ─────────────────────────────────────────────────────────────────
+        1. highpass=f=80
+           Remove sub-bass desk thumps, HVAC hum, and handling noise below 80 Hz.
+           Voices start at ≥85 Hz; this cut does not affect phonemes.
+
+        2. equalizer=f=200:width_type=o:width=1.5:g=-2.5
+           Attenuate conference-room resonance / "boxiness" centred at ~200 Hz.
+           Reverb clusters here and makes distant voices sound similar to the
+           near-mic speaker, hurting Pyannote's embedding discrimination.
+           A -2.5 dB cut is conservative and does not alter voice identity.
+
+        3. afftdn=nr=10:nf=-25:tn=1
+           Adaptive FFT noise reduction at only 10 dB — below the threshold where
+           NR introduces robotic phasing artifacts or harmonic distortion.
+           Targets stationary background noise (fans, HVAC, projector noise).
+
+        4. agate=range=0.08:threshold=0.015:ratio=1.4:attack=15:release=150
+           Downward expander that attenuates the reverberant room tail during
+           pauses in speech. attack=15ms / release=150ms are conservative
+           enough not to clip the end of words or phonemes.
+
+        5. loudnorm=I=-23:TP=-1.5:LRA=11:linear=true
+           EBU R128 loudness normalisation. Distant room participants recorded
+           at lower RMS (-35 dBFS) are brought up to roughly the same loudness
+           as the near-mic speaker (-23 LUFS), giving Pyannote comparable signal
+           energy for all voices in the meeting.
+
+        Returns
+        -------
+        str | None
+            Path to diarization_prepared.wav on success, or None on failure
+            (caller falls back to normalised.wav in that case).
+        """
+        _DIARIZATION_FILTER = (
+            "highpass=f=80,"
+            "equalizer=f=200:width_type=o:width=1.5:g=-2.5,"
+            "afftdn=nr=10:nf=-25:tn=1,"
+            "agate=range=0.08:threshold=0.015:ratio=1.4:attack=15:release=150,"
+            "loudnorm=I=-23:TP=-1.5:LRA=11:linear=true"
+        )
+        cmd = [
+            self._ffmpeg,
+            "-y",
+            "-i", str(src),
+            "-af", _DIARIZATION_FILTER,
+            "-acodec", "pcm_s16le",
+            "-ar", str(self.sample_rate),
+            "-ac", "1",
+            str(dst),
+        ]
+        try:
+            self._run_ffmpeg(cmd, stage="diarization_preprocess")
+            # Validate the output is non-trivial
+            self._validate_wav(dst, stage="after_diarization_preprocess")
+            logger.info(
+                "[diarization_preprocess] ✓ diarization_prepared.wav written: %s",
+                dst,
+            )
+            return str(dst)
+        except Exception as exc:
+            logger.warning(
+                "[diarization_preprocess] FFmpeg filter chain failed (%s). "
+                "Diarization will fall back to normalised.wav.",
+                exc,
+            )
+            return None
 
     # ------------------------------------------------------------------
     # Step 5 – final duration probing with comprehensive diagnostics
