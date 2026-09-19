@@ -1812,41 +1812,48 @@ export default function MeetingWorkspacePage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 dark:bg-black/75 backdrop-blur-md"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.92, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 10 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-lg mx-4 rounded-2xl border border-amber-500/25 bg-[#130d24]/95 p-7 shadow-2xl shadow-black/60 backdrop-blur-2xl"
+              className="relative w-full max-w-lg mx-4 rounded-2xl border border-amber-500/30 bg-[var(--bg-modal)] p-6 sm:p-7 shadow-2xl shadow-stone-900/10 dark:shadow-black/70 backdrop-blur-2xl overflow-hidden"
             >
+              {/* Top ambient brand accent bar */}
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 via-[#9b2c2c] to-amber-600" />
+
               {/* Header */}
-              <div className="flex items-center gap-3 mb-6">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/20 to-red-900/30 border border-amber-500/30 shadow-lg flex-shrink-0">
-                  <Sparkles className="h-5 w-5 text-amber-300 animate-pulse" />
+              <div className="flex items-center gap-3.5 mb-6">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/30 shadow-sm flex-shrink-0 text-amber-700 dark:text-amber-400">
+                  <Sparkles className="h-5 w-5 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-white tracking-tight">Running Full Intelligence</h3>
-                  <p className="text-xs text-amber-300/70 mt-0.5">Multi-agent AI analysis pipeline</p>
+                  <h3 className="font-serif font-bold text-lg text-[var(--text-primary)] tracking-tight">
+                    Running Full Intelligence
+                  </h3>
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                    Multi-agent AI analysis pipeline
+                  </p>
                 </div>
                 <div className="ml-auto text-right">
-                  <span className="text-2xl font-bold font-mono text-amber-300 tabular-nums">
+                  <span className="text-2xl font-bold font-mono text-amber-700 dark:text-amber-400 tabular-nums">
                     {intelligenceProgress}%
                   </span>
                 </div>
               </div>
 
               {/* Progress bar */}
-              <div className="relative h-2.5 w-full rounded-full bg-white/8 overflow-hidden mb-5">
+              <div className="relative h-2.5 w-full rounded-full bg-[var(--bg-input)] border border-amber-500/20 overflow-hidden mb-5">
                 <motion.div
-                  className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 via-red-500 to-purple-500"
+                  className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 via-[#9b2c2c] to-amber-600"
                   initial={{ width: "0%" }}
                   animate={{ width: `${intelligenceProgress}%` }}
                   transition={{ duration: 0.4, ease: "easeOut" }}
                 />
                 {/* Shimmer sweep */}
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full animate-[shimmer_2s_linear_infinite]" />
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 dark:via-white/15 to-transparent -translate-x-full animate-[shimmer_2s_linear_infinite]" />
               </div>
 
               {/* Agent stages */}
@@ -1871,35 +1878,41 @@ export default function MeetingWorkspacePage() {
                         <div
                           key={idx}
                           className={`flex items-center gap-2.5 rounded-lg px-3 py-2 transition-all duration-300 ${
-                            isActive  ? "bg-amber-500/12 border border-amber-500/25" :
-                            isDone    ? "opacity-60" :
-                            "opacity-30"
+                            isActive
+                              ? "bg-amber-500/15 border border-amber-500/35 shadow-sm"
+                              : isDone
+                              ? "bg-emerald-500/[0.06] border border-emerald-500/20 dark:bg-emerald-500/[0.08]"
+                              : "border border-transparent opacity-40"
                           }`}
                         >
                           {/* Status icon */}
-                          <div className="w-5 flex-shrink-0 text-center">
+                          <div className="w-5 flex-shrink-0 text-center flex items-center justify-center">
                             {isDone ? (
-                              <span className="text-emerald-400 text-sm">✓</span>
+                              <span className="text-emerald-600 dark:text-emerald-400 text-sm font-bold leading-none">✓</span>
                             ) : isActive ? (
-                              <Loader2 className="h-3.5 w-3.5 text-amber-400 animate-spin" />
+                              <Loader2 className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 animate-spin" />
                             ) : (
-                              <span className="text-xs text-white/30">○</span>
+                              <span className="text-xs text-[var(--text-muted)]">○</span>
                             )}
                           </div>
                           {/* Stage label */}
-                          <span className={`text-xs font-medium flex-1 ${
-                            isDone   ? "text-emerald-400" :
-                            isActive ? "text-amber-200 font-semibold" :
-                            "text-white/30"
+                          <span className={`text-xs flex-1 ${
+                            isDone
+                              ? "text-[var(--text-primary)] font-medium"
+                              : isActive
+                              ? "text-amber-900 dark:text-amber-200 font-semibold"
+                              : "text-[var(--text-muted)]"
                           }`}>
                             {stage.label}
                           </span>
                           {/* Agent badge */}
                           {stage.agent && (
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                              isDone   ? "bg-emerald-500/10 text-emerald-400" :
-                              isActive ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" :
-                              "bg-white/5 text-white/20"
+                            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
+                              isDone
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
+                                : isActive
+                                ? "bg-amber-500/20 text-amber-900 dark:text-amber-200 border border-amber-500/35"
+                                : "bg-[var(--bg-input)] text-[var(--text-muted)] border border-[var(--border-color)]"
                             }`}>
                               {stage.agent}
                             </span>
@@ -1912,7 +1925,7 @@ export default function MeetingWorkspacePage() {
               })()}
 
               {/* Footer note */}
-              <p className="mt-5 text-center text-[11px] text-white/30 leading-relaxed">
+              <p className="mt-5 text-center text-[11px] text-[var(--text-muted)] leading-relaxed">
                 AI agents run sequentially to respect rate limits.
                 This typically takes 2–4 minutes on the first run.
               </p>
@@ -2000,16 +2013,16 @@ export default function MeetingWorkspacePage() {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300"
+            className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-800 dark:text-rose-300"
           >
-            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-rose-400" />
+            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-rose-600 dark:text-rose-400" />
             <div className="flex-1">
               <span className="font-semibold">Intelligence pipeline failed: </span>
               {intelligenceError}
             </div>
             <button
               onClick={() => setIntelligenceError(null)}
-              className="text-rose-400 hover:text-rose-200 transition-colors flex-shrink-0"
+              className="text-rose-600 hover:text-rose-800 dark:text-rose-400 dark:hover:text-rose-200 transition-colors flex-shrink-0"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -2020,16 +2033,16 @@ export default function MeetingWorkspacePage() {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300"
+            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-300"
           >
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 flex-shrink-0 text-emerald-400" />
+              <Sparkles className="h-4 w-4 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span className="font-semibold">Intelligence synthesis complete.</span>
-              <span className="text-emerald-400/70 hidden sm:inline">All summary, action items, risks, and timeline have been updated.</span>
+              <span className="text-emerald-700/80 dark:text-emerald-400/70 hidden sm:inline">All summary, action items, risks, and timeline have been updated.</span>
             </div>
             <button
               onClick={() => setJustSynthesized(false)}
-              className="text-emerald-400 hover:text-emerald-200 transition-colors flex-shrink-0"
+              className="text-emerald-600 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-200 transition-colors flex-shrink-0"
             >
               <X className="h-3.5 w-3.5" />
             </button>
