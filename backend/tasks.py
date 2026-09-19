@@ -71,15 +71,8 @@ def _get_redis_client():
     redis-py is not installed (e.g. during unit tests with task_always_eager).
     """
     import redis  # type: ignore
-    import ssl
-
-    if settings.REDIS_URL.startswith("rediss://"):
-        return redis.from_url(
-            settings.REDIS_URL,
-            decode_responses=True,
-            ssl_cert_reqs=ssl.CERT_NONE,
-        )
-    return redis.from_url(settings.REDIS_URL, decode_responses=True)
+    kwargs = settings.get_redis_connection_kwargs()
+    return redis.from_url(settings.REDIS_URL, **kwargs)
 
 
 def _publish_event(
@@ -322,7 +315,7 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             progress=10,
         )
 
-        _provider = os.environ.get("AI_PROVIDER", getattr(settings, "AI_PROVIDER", "mock")).lower().strip()
+        _provider = os.environ.get("AI_PROVIDER", getattr(settings, "AI_PROVIDER", "real")).lower().strip()
         # If DATABASE_URL points to SQLite (test environment), always use
         # ProcessingService regardless of AI_PROVIDER.
         # MeetingProcessingPipeline requires a real downloadable file which
@@ -335,7 +328,7 @@ def process_meeting(self: ProcessMeetingTask, meeting_id: int) -> dict:
             from backend.services.ai.pipeline import MeetingProcessingPipeline
             pipeline = MeetingProcessingPipeline()
             result = pipeline.process_meeting(meeting_id)
-            final_status = MeetingStatus.EMBEDDING_COMPLETE.value if result else MeetingStatus.FAILED.value
+            final_status = MeetingStatus.COMPLETED.value if result else MeetingStatus.FAILED.value
             final_progress = 100 if result else 0
         else:
             # mock path — used in tests (task_always_eager=True)

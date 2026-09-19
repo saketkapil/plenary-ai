@@ -83,7 +83,8 @@ async def _stream_processing_events(
     try:
         import redis.asyncio as aioredis  # type: ignore
 
-        redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        redis_kwargs = settings.get_redis_connection_kwargs()
+        redis_client = aioredis.from_url(settings.REDIS_URL, **redis_kwargs)
         pubsub = redis_client.pubsub()
         channel = f"meeting_progress:{meeting_id}"
         await pubsub.subscribe(channel)
@@ -130,7 +131,10 @@ async def _stream_processing_events(
 
         finally:
             await pubsub.unsubscribe(channel)
-            await pubsub.close()
+            if hasattr(pubsub, "aclose"):
+                await pubsub.aclose()
+            else:
+                await pubsub.close()
             await redis_client.aclose()
 
     except ImportError:

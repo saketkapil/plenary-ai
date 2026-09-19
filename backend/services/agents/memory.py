@@ -56,10 +56,14 @@ from backend.services.agents.schemas import (
     AgentCapability,
     DecisionOutput,
     FollowUpOutput,
+    InsightsOutput,
     MeetingIntelligenceResult,
     QAOutput,
+    RecommendationOutput,
     RiskOutput,
+    SpeakerInsightsOutput,
     SummarizerOutput,
+    TimelineOutput,
 )
 
 logger = logging.getLogger(__name__)
@@ -99,12 +103,17 @@ class AgentOutputCache(Base):
 # ---------------------------------------------------------------------------
 
 _SCHEMA_MAP: Dict[str, Any] = {
-    AgentCapability.SUMMARIZER.value:  SummarizerOutput,
-    AgentCapability.ACTION_ITEM.value: ActionItemOutput,
-    AgentCapability.DECISION.value:    DecisionOutput,
-    AgentCapability.RISK.value:        RiskOutput,
-    AgentCapability.QA.value:          QAOutput,
-    AgentCapability.FOLLOW_UP.value:   FollowUpOutput,
+    AgentCapability.SUMMARIZER.value:      SummarizerOutput,
+    AgentCapability.ACTION_ITEM.value:     ActionItemOutput,
+    AgentCapability.DECISION.value:        DecisionOutput,
+    AgentCapability.RISK.value:            RiskOutput,
+    AgentCapability.QA.value:              QAOutput,
+    AgentCapability.FOLLOW_UP.value:       FollowUpOutput,
+    AgentCapability.INSIGHTS.value:        InsightsOutput,
+    AgentCapability.RECOMMENDATIONS.value: RecommendationOutput,
+    "timeline":                            TimelineOutput,
+    "speaker_insights":                    SpeakerInsightsOutput,
+    "full_result":                         MeetingIntelligenceResult,
 }
 
 # ---------------------------------------------------------------------------
@@ -188,25 +197,26 @@ class AgentMemory:
         self,
         db:          Session,
         meeting_id:  int,
-        capability:  AgentCapability,
+        capability:  Union[AgentCapability, str],
     ) -> Optional[Any]:
         """
         Return the cached Pydantic output for *capability* if it exists.
         Returns None when not cached or on deserialisation error.
         """
+        cap_val = capability.value if hasattr(capability, "value") else str(capability)
         try:
             row = (
                 db.query(AgentOutputCache)
                 .filter(
                     AgentOutputCache.meeting_id == meeting_id,
-                    AgentOutputCache.capability == capability.value,
+                    AgentOutputCache.capability == cap_val,
                 )
                 .first()
             )
             if not row:
                 return None
 
-            schema_cls = _SCHEMA_MAP.get(capability.value)
+            schema_cls = _SCHEMA_MAP.get(cap_val)
             if not schema_cls:
                 return None
 
@@ -216,7 +226,7 @@ class AgentMemory:
         except Exception as exc:
             logger.warning(
                 "MeetingMemory: cache read failed (meeting=%d cap=%s): %s",
-                meeting_id, capability.value, exc,
+                meeting_id, cap_val, exc,
             )
             return None
 
@@ -224,20 +234,21 @@ class AgentMemory:
         self,
         db:          Session,
         meeting_id:  int,
-        capability:  AgentCapability,
+        capability:  Union[AgentCapability, str],
         output:      Any,           # any Pydantic agent output model
     ) -> None:
         """
         Upsert the agent output into the DB cache.
         Silently logs and returns on error (never raises).
         """
+        cap_val = capability.value if hasattr(capability, "value") else str(capability)
         try:
             output_json = output.model_dump_json()
             row = (
                 db.query(AgentOutputCache)
                 .filter(
                     AgentOutputCache.meeting_id == meeting_id,
-                    AgentOutputCache.capability == capability.value,
+                    AgentOutputCache.capability == cap_val,
                 )
                 .first()
             )
@@ -247,7 +258,7 @@ class AgentMemory:
             else:
                 row = AgentOutputCache(
                     meeting_id  = meeting_id,
-                    capability  = capability.value,
+                    capability  = cap_val,
                     output_json = output_json,
                     schema_ver  = "1.0",
                 )
@@ -255,12 +266,12 @@ class AgentMemory:
             db.commit()
             logger.debug(
                 "MeetingMemory: saved %s for meeting=%d (%d bytes)",
-                capability.value, meeting_id, len(output_json),
+                cap_val, meeting_id, len(output_json),
             )
         except Exception as exc:
             logger.warning(
                 "MeetingMemory: cache write failed (meeting=%d cap=%s): %s",
-                meeting_id, capability.value, exc,
+                meeting_id, cap_val, exc,
             )
             db.rollback()
 

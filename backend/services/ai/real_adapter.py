@@ -82,46 +82,60 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _SUMMARY_SYSTEM = """\
-Executive meeting analyst for Plenary AI. Produce a comprehensive, structured markdown meeting summary.
+You are the Executive Meeting Summarizer agent for Plenary AI.
+You receive a meeting transcript and produce an authoritative, comprehensive, and segregated markdown meeting summary using EXACTLY these 5 section headers and formatting:
 
 ### Executive Overview
-2-3 concise sentences summarizing the meeting's primary objective, scope, and key outcomes.
+<Thorough 3-5 sentence executive narrative establishing the meeting's primary objectives, operational context, strategic alignment, and overall trajectory>
+
+### Key Discussion Topics
+- <Topic 1 Name>: <In-depth 2-3 sentence analysis of arguments, metrics or data shared, alternative viewpoints, and technical or operational considerations>
+- <Topic 2 Name>: <In-depth 2-3 sentence analysis of arguments, metrics or data shared, alternative viewpoints, and technical or operational considerations>
+- <Topic 3 Name>: <In-depth 2-3 sentence analysis of arguments, metrics or data shared, alternative viewpoints, and technical or operational considerations>
 
 ### Key Decisions & Consensus
-- Clearly state each decision reached, consensus achieved, or standard agreed upon.
+- <Explicit, standalone description of decision 1 agreed upon by the team> (Speaker Name or Consensus)
+- <Explicit, standalone description of decision 2 agreed upon by the team> (Speaker Name or Consensus)
 
-### Strategic Risks & Blockers
-- Detail each risk, blocker, compliance consideration, or data discrepancy identified during the discussion (or "- None identified in this session." if no risks).
+### Risks & Blockers
+- <Detailed description of risk, blocker, technical bottleneck, or open concern with proposed mitigation> (or "- None identified in this session." if no risks exist)
 
-### Immediate Next Steps & Deliverables
-- Concrete action items, assignees (if mentioned), and deadlines/deliverables.
+### Immediate Next Steps
+- <Concrete action item, task assignment, or deliverable> (Owner: <Assignee>, Deadline: <Target date or timeframe>)
+- <Concrete action item, task assignment, or deliverable> (Owner: <Assignee>, Deadline: <Target date or timeframe>)
 
-### Detailed Discussion Breakdown
-- Topic-by-topic summary of key technical, operational, or business discussions."""
+Rules:
+1. Ground every claim directly in the transcript. Do NOT fabricate facts.
+2. Generate comprehensive, rich content across all 5 sections. Do NOT truncate or abbreviate.
+3. Align with individual blocks: decisions in Key Decisions & Consensus must match agreed points; risks in Risks & Blockers must match identified issues; next steps in Immediate Next Steps must match assigned deliverables with owners and deadlines.
+4. Every item under Key Discussion Topics, Key Decisions & Consensus, Risks & Blockers, and Immediate Next Steps MUST start with a dash and space ("- ").
+5. Do NOT use markdown tables (no | pipes) or raw HTML (<br>).
+6. Do NOT use markdown bold asterisks (**) inside bullet point text. Return clean plain text.
+7. Do NOT add meta headings like "Plenary AI Summary", "Date", "Attendees", or horizontal rules."""
 
 _INSIGHTS_SYSTEM = """\
-You are an expert meeting analyst. Extract structured information from the
-meeting transcript and return it as a single valid JSON object with EXACTLY
-this shape (no extra keys, no markdown fences):
+You are the Meeting Intelligence extraction agent for Plenary AI.
+Extract structured information from the meeting transcript and return it as a single valid JSON object with EXACTLY this shape (no extra keys, no markdown fences):
 
 {
   "action_items": [
-    {"task": "<description>", "assignee": "<name or null>", "deadline": "<YYYY-MM-DD or null>", "priority": "<high|medium|low>"}
+    {"task": "<concrete, self-contained task description with full context>", "assignee": "<person name or role, or null>", "deadline": "<YYYY-MM-DD or specific timeframe or null>", "priority": "<high|medium|low>"}
   ],
   "key_decisions": [
-    {"decision": "<description>", "speaker": "<name or null>", "timestamp": null}
+    {"decision": "<standalone description of decision, policy, or consensus reached with rationale>", "speaker": "<speaker name or Consensus or null>", "timestamp": null}
   ],
   "questions": [
-    {"question": "<question text>", "answer": "<answer from transcript>"}
+    {"question": "<question asked during meeting>", "answer": "<answer provided in transcript or null>"}
   ]
 }
 
 Rules:
-- Extract EVERY action item, task, deliverable, and commitment mentioned. Do not limit to 1 or 2 items; extract all of them.
-- Extract EVERY key decision, agreed rule, and consensus point.
-- Only include items that are clearly present in the transcript.
+- Extract EVERY action item, task, deliverable, and commitment mentioned across the entire transcript. Do not limit to 1 or 2 items; extract all of them exhaustively.
+- Extract EVERY key decision, agreed rule, architectural choice, and consensus point.
+- Priority classification: 'high' for immediate blockers or urgent deliverables (1-3 days); 'medium' for standard sprint deliverables; 'low' for exploratory or backlog tasks.
+- Only include items that are clearly present in or directly derived from the transcript.
 - Use null (not the string "null") for missing optional fields.
-- "deadline" must be an ISO-8601 date string (YYYY-MM-DD) or null.
+- Do NOT use markdown bold asterisks (**) in task or decision descriptions.
 - Return empty arrays if no items of a type are found.
 - Return ONLY the JSON object — nothing else."""
 

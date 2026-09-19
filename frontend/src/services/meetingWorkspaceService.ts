@@ -177,6 +177,15 @@ export const meetingWorkspaceService = {
     return data.result || data;
   },
 
+  async getIntelligenceCached(id: number): Promise<any> {
+    try {
+      const { data } = await api.get(`/meetings/${id}/intelligence`);
+      return data.result || data;
+    } catch {
+      return null;
+    }
+  },
+
   async getWorkerStatus(): Promise<WorkerStatusResponse> {
     try {
       const { data } = await api.get<WorkerStatusResponse>("/meetings/worker-status");

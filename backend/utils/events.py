@@ -61,7 +61,8 @@ def publish_processing_event(
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
         )
-        client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+        redis_kwargs = settings.get_redis_connection_kwargs()
+        client = redis.from_url(settings.REDIS_URL, **redis_kwargs)
         client.publish(channel, payload)
         logger.debug("Published %s (progress=%d%%) for meeting %d", event, progress, meeting_id)
     except Exception as exc:  # noqa: BLE001

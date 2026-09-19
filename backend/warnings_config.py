@@ -52,3 +52,17 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
+# LangGraph / LangChain allowed_objects pending deprecation warning
+try:
+    import langchain_core._api.deprecation as _lc_dep
+    # Prevent LangChain from forcing its warnings back to 'default' on import
+    _lc_dep.surface_langchain_deprecation_warnings = lambda: None
+    warnings.filterwarnings("ignore", category=_lc_dep.LangChainPendingDeprecationWarning)
+    warnings.filterwarnings("ignore", category=_lc_dep.LangChainDeprecationWarning)
+except ImportError:
+    pass
+
+warnings.filterwarnings("ignore", message=".*allowed_objects.*")
+
+
+

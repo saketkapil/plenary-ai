@@ -154,6 +154,20 @@ class Settings:
         "CELERY_RESULT_BACKEND", os.getenv("REDIS_URL", "redis://localhost:6379/0")
     )
 
+    def get_redis_connection_kwargs(self, url: Optional[str] = None) -> dict:
+        """
+        Return kwargs for redis.from_url / aioredis.from_url.
+        Automatically sets ssl_cert_reqs='none' and ssl_check_hostname=False for rediss:// URLs
+        to support cloud Redis instances (e.g. Render Key Value, Upstash, AWS) without
+        local certificate store errors.
+        """
+        target_url = url or self.REDIS_URL
+        kwargs: dict = {"decode_responses": True}
+        if target_url.startswith("rediss://"):
+            kwargs["ssl_cert_reqs"] = "none"
+            kwargs["ssl_check_hostname"] = False
+        return kwargs
+
     # ==========================
     # Vector DB
     # ==========================

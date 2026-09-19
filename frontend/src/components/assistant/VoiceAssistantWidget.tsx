@@ -83,27 +83,6 @@ export default function VoiceAssistantWidget() {
     ? "Executive Admin (Platform-Wide DB)"
     : "Workspace (Your Meetings & Data)";
 
-  // Dynamic Suggestion Chips
-  const suggestionChips = activeMeetingId
-    ? [
-        "Summarize this meeting",
-        "What are the action items?",
-        "What key decisions were made?",
-        "Who were the main speakers?",
-      ]
-    : isAdmin
-    ? [
-        "How many meetings are there in total?",
-        "How many users are registered?",
-        "What meetings exist and what is their status?",
-        "Recent action items overview",
-      ]
-    : [
-        "How many meetings do I have?",
-        "What are my pending action items?",
-        "List my recent meetings",
-        "Summarize my latest meeting",
-      ];
 
   // Auto scroll to latest message
   useEffect(() => {
@@ -418,20 +397,6 @@ export default function VoiceAssistantWidget() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* ── Quick Suggestion Chips ────────────────────────────────────── */}
-            {messages.length <= 2 && (
-              <div className="px-3.5 py-1.5 flex flex-wrap gap-1 border-t border-[var(--border-color)]/50 bg-[var(--bg-card)]">
-                {suggestionChips.map((chip, i) => (
-                  <button
-                    key={i}
-                    onClick={() => handleSubmit(undefined, chip)}
-                    className="text-[10px] px-2 py-0.5 rounded-full border border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/15 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer truncate max-w-[200px]"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            )}
 
             {/* ── Input Bar (Sleek, Compact & Theme Harmonized) ─────────────── */}
             <form

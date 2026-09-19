@@ -199,7 +199,9 @@ async def get_meeting(
     Returns all metadata including file information, processing status,
     audio extraction details, and AI-generated content availability.
     """
-    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
+    meeting = await _get_owned_meeting_or_404(
+        meeting_id, db, current_user, load_options=selectinload(Meeting.ocr_result_rows)
+    )
     logger.info(f"User {current_user.id} retrieved meeting {meeting_id}")
     return meeting
 
@@ -815,6 +817,114 @@ async def trigger_meeting_intelligence(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Meeting intelligence failed: {str(exc)}",
         )
+
+
+@router.get("/{meeting_id}/intelligence",
+    response_model=IntelligenceResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_cached_meeting_intelligence(
+    meeting_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get cached AI meeting intelligence analysis.
+    Returns immediately from DB cache if available. Never runs heavy LLM pipeline on GET.
+    """
+    meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
+
+    from backend.database.database import SessionLocal
+    from backend.services.agents.memory import agent_memory
+
+    sync_db = SessionLocal()
+    try:
+        # 1. Check if full_result was already cached in agent_output_cache
+        cached_result = agent_memory.get_meeting_cache(sync_db, meeting_id, "full_result")
+        if cached_result:
+            return IntelligenceResponse(
+                meeting_id=meeting_id,
+                user_id=current_user.id,
+                result=cached_result,
+            )
+
+        # 2. Fast DB fallback: reconstruct from primary relational tables if summary exists
+        from backend.models.summary import Summary
+        from backend.models.action_item import ActionItem
+        from backend.models.key_decision import KeyDecision
+        from backend.services.agents.schemas import (
+            MeetingIntelligenceResult,
+            SummarizerOutput,
+            ActionItemOutput,
+            DecisionOutput,
+            AgentActionItem,
+            AgentDecision,
+        )
+
+        db_summary = sync_db.query(Summary).filter(Summary.meeting_id == meeting_id).first()
+        if db_summary and db_summary.summary:
+            db_actions = sync_db.query(ActionItem).filter(ActionItem.meeting_id == meeting_id).all()
+            db_decisions = sync_db.query(KeyDecision).filter(KeyDecision.meeting_id == meeting_id).all()
+
+            timeline_cached = agent_memory.get_meeting_cache(sync_db, meeting_id, "timeline")
+            speaker_insights_cached = agent_memory.get_meeting_cache(sync_db, meeting_id, "speaker_insights")
+            insights_cached = agent_memory.get_meeting_cache(sync_db, meeting_id, "insights")
+            recs_cached = agent_memory.get_meeting_cache(sync_db, meeting_id, "recommendations")
+            risks_cached = agent_memory.get_meeting_cache(sync_db, meeting_id, "risk")
+
+            summary_out = SummarizerOutput(
+                executive_summary=db_summary.summary[:500] if len(db_summary.summary) > 500 else db_summary.summary,
+                executive_brief=db_summary.summary,
+                detailed_summary=db_summary.summary,
+                key_highlights=[],
+            )
+            action_items_out = ActionItemOutput(
+                action_items=[
+                    AgentActionItem(
+                        task=a.task or "",
+                        owner=a.assignee,
+                        deadline=a.due_date,
+                        status=a.status or "open",
+                    )
+                    for a in db_actions
+                ]
+            )
+            decisions_out = DecisionOutput(
+                decisions=[
+                    AgentDecision(
+                        decision=d.decision or "",
+                        description=d.decision or "",
+                        participants=[d.speaker] if getattr(d, "speaker", None) else [],
+                    )
+                    for d in db_decisions
+                ]
+            )
+
+            result = MeetingIntelligenceResult(
+                meeting_id=meeting_id,
+                summary=summary_out,
+                action_items=action_items_out,
+                decisions=decisions_out,
+                risks=risks_cached,
+                timeline=timeline_cached,
+                speaker_insights=speaker_insights_cached,
+                insights=insights_cached,
+                recommendations=recs_cached,
+            )
+            return IntelligenceResponse(
+                meeting_id=meeting_id,
+                user_id=current_user.id,
+                result=result,
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Intelligence not yet generated for this meeting",
+        )
+    finally:
+        sync_db.close()
+
+
 @router.post("/{meeting_id}/qa",
     response_model=MeetingIntelligenceResult,
     status_code=status.HTTP_200_OK,

@@ -32,8 +32,12 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
+import warnings
 from typing import Any, List, Optional, Tuple, Type, TypeVar
+
+warnings.filterwarnings("ignore", message=".*allowed_objects.*")
 
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_groq import ChatGroq  # type: ignore
@@ -44,6 +48,11 @@ from backend.services.agents.state import ChunkContext
 
 logger = logging.getLogger(__name__)
 MAX_RETRIES = 2
+
+# Global lock and pacing timestamp to serialize concurrent agent calls to Groq
+_LLM_LOCK = threading.Lock()
+_LAST_INVOKE_TIME = 0.0
+_MIN_INVOKE_SPACING = 1.0  # seconds between invocations to respect Groq burst RPM/TPM limits
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -73,6 +82,7 @@ def parse_with_retry(
 
     Returns (parsed_output, None) on success or (None, AgentError) on failure.
     """
+    global _LAST_INVOKE_TIME
     from backend.config import settings
 
     msgs         = list(messages)
@@ -86,7 +96,13 @@ def parse_with_retry(
     attempt = 0
     while attempt <= MAX_RETRIES:
         try:
-            response = llm.invoke(msgs)
+            with _LLM_LOCK:
+                elapsed = time.monotonic() - _LAST_INVOKE_TIME
+                if elapsed < _MIN_INVOKE_SPACING:
+                    time.sleep(_MIN_INVOKE_SPACING - elapsed)
+                response = llm.invoke(msgs)
+                _LAST_INVOKE_TIME = time.monotonic()
+
             raw      = response.content.strip()
 
             # Strip markdown code fences if the model adds them
@@ -127,11 +143,11 @@ def parse_with_retry(
                     )
                     break
 
-                # Parse the "try again in Xs" hint from the error message
-                wait_sec = _parse_retry_after(exc_str, default=10.0)
+                # Parse the "try again in Xs" hint from the error message (cap at 20s)
+                wait_sec = min(_parse_retry_after(exc_str, default=10.0), 20.0)
                 # Add a small jitter so parallel agents don't all retry simultaneously
                 import random
-                wait_sec = wait_sec + random.uniform(1.0, 3.0)
+                wait_sec = wait_sec + random.uniform(0.5, 2.0)
                 logger.warning(
                     "[%s] 429 rate-limit — backing off %.1fs (rate retry %d/%d)",
                     agent, wait_sec, rate_retries + 1, MAX_RATE_RETRIES,

@@ -95,11 +95,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-200 ${
-                  isActive
+                className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-200 ${isActive
                     ? "text-amber-800 dark:text-amber-200"
                     : "text-[var(--text-secondary)] hover:text-amber-900 dark:hover:text-amber-100 hover:bg-amber-500/5"
-                }`}
+                  }`}
               >
                 {isActive && (
                   <motion.div

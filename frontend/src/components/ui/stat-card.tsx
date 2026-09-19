@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { motion, type HTMLMotionProps } from "motion/react";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,7 @@ import { NumberTicker } from "./number-ticker";
 export interface StatCardProps extends Omit<HTMLMotionProps<"div">, "children"> {
   title: string;
   value: string | number;
+  href?: string;
   change?: number;
   changeLabel?: string;
   trend?: "up" | "down" | "neutral";
@@ -27,6 +29,7 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
     {
       title,
       value,
+      href,
       change,
       changeLabel = "vs last period",
       trend,
@@ -49,12 +52,13 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
 
     const isNumeric = typeof value === "number";
 
-    return (
+    const cardContent = (
       <motion.div
         ref={ref}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         whileHover={{ y: -4, scale: 1.01, transition: { duration: 0.2 } }}
+        whileTap={href ? { scale: 0.99 } : undefined}
         transition={{ duration: 0.3 }}
         className={cn(
           "group relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 backdrop-blur-xl transition-all duration-200 shadow-sm hover:border-amber-500/35 hover:shadow-md",
@@ -64,6 +68,7 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
             "bg-[var(--glass-bg)] border-[var(--glass-border)]",
           variant === "gradient" &&
             "bg-gradient-to-br from-[var(--bg-card)] to-[var(--bg-input)] border-[var(--border-color)]",
+          href && "cursor-pointer hover:border-amber-500/45 hover:bg-amber-500/[0.02]",
           className
         )}
         {...props}
@@ -153,6 +158,16 @@ export const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
         {children}
       </motion.div>
     );
+
+    if (href) {
+      return (
+        <Link href={href} className="block no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-2xl">
+          {cardContent}
+        </Link>
+      );
+    }
+
+    return cardContent;
   }
 );
 

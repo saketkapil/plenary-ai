@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, getErrorMessage } from "@/lib/api";
 import {
@@ -43,7 +44,6 @@ import {
   ArrowRight,
   Cpu,
 } from "lucide-react";
-import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { MeetingStatusBadge } from "@/components/ui/badge-variants";
 import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -166,7 +166,54 @@ function splitIntoBulletPoints(text?: string | null): string[] {
 
 function parseExecutiveSummary(rawText: string): ParsedSummarySection[] {
   if (!rawText || !rawText.trim()) return [];
-  const cleanText = rawText.trim();
+  // Clean raw HTML breaks, carriage returns, and markdown artifacts
+  const cleanText = rawText
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/&nbsp;/gi, " ")
+    .trim();
+
+  // Helper to extract clean points from table rows or bullets
+  const extractPointsFromLines = (lines: string[]): string[] => {
+    const points: string[] = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      // Skip markdown table dividers like |---|---|
+      if (/^\|?\s*[-:]+\s*\|/.test(trimmed)) continue;
+      // Skip table header rows if generic
+      if (/^\|\s*#\s*\|\s*Decision/i.test(trimmed) || /^\|\s*#\s*\|\s*Item/i.test(trimmed)) continue;
+
+      // If line is a markdown table row with pipes
+      if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+        const cells = trimmed
+          .split("|")
+          .map((c) => c.trim())
+          .filter(Boolean);
+        // If row has index and description: e.g. ["1", "Monetary values...", "Rationale..."]
+        if (cells.length >= 2 && /^\d+$/.test(cells[0])) {
+          const itemText = cells.slice(1).join(" — ");
+          if (itemText.length > 3) points.push(capitalizeFirstLetter(itemText));
+        } else if (cells.length > 0) {
+          const itemText = cells.join(" — ");
+          if (itemText.length > 3) points.push(capitalizeFirstLetter(itemText));
+        }
+        continue;
+      }
+
+      // If standard bullet or numbered list
+      if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") || /^\d+\.\s/.test(trimmed)) {
+        const point = trimmed.replace(/^[-*•\d+.]\s*/, "").replace(/[*_`]/g, "").trim();
+        if (point.length > 2) points.push(capitalizeFirstLetter(point));
+        continue;
+      }
+
+      // If plain line that looks like a point
+      if (trimmed.length > 5 && !trimmed.startsWith("#")) {
+        points.push(capitalizeFirstLetter(trimmed.replace(/[*_`]/g, "")));
+      }
+    }
+    return points;
+  };
 
   // Pattern 1: Check if markdown headers (### or ## or #) exist
   if (/(?:^|\n)#+\s+/.test(cleanText)) {
@@ -176,11 +223,20 @@ function parseExecutiveSummary(rawText: string): ParsedSummarySection[] {
       const lines = sec.trim().split("\n");
       const rawHeader = lines[0].replace(/^#+\s*/, "").replace(/[*_#:]/g, "").trim();
       const header = toTitleCase(rawHeader);
+
+      // Skip metadata banners e.g. "📋 Plenary Ai – Executive Meeting Summary"
+      if (
+        header.toLowerCase().includes("plenary ai") ||
+        header.toLowerCase().includes("meeting summary") && lines.slice(1).some((l) => /date:|attendees:/i.test(l))
+      ) {
+        continue;
+      }
+
       const bodyLines = lines.slice(1);
-      const bullets = bodyLines
-        .filter((l) => l.trim().startsWith("- ") || l.trim().startsWith("* ") || /^\d+\.\s/.test(l.trim()))
-        .map((l) => capitalizeFirstLetter(l.replace(/^[-*•\d+.]\s*/, "").trim()));
-      const bodyText = capitalizeFirstLetter(bodyLines.join("\n").trim());
+      // Filter out Date/Attendees metadata lines if present inside a section
+      const contentLines = bodyLines.filter((l) => !/^(?:Date|Attendees|Time|Location):\s/i.test(l.trim()));
+      const points = extractPointsFromLines(contentLines);
+      const bodyText = capitalizeFirstLetter(contentLines.join("\n").replace(/[*_`]/g, "").trim());
 
       let type: ParsedSummarySection["type"] = "general";
       const hLow = header.toLowerCase();
@@ -190,7 +246,7 @@ function parseExecutiveSummary(rawText: string): ParsedSummarySection[] {
       else if (hLow.includes("overview") || hLow.includes("brief") || hLow.includes("summary")) type = "overview";
       else if (hLow.includes("topic") || hLow.includes("discussion")) type = "topics";
 
-      const finalItems = bullets.length > 0 ? bullets : splitIntoBulletPoints(bodyText);
+      const finalItems = points.length > 0 ? points : splitIntoBulletPoints(bodyText);
 
       if (header || bodyText) {
         sections.push({
@@ -205,7 +261,7 @@ function parseExecutiveSummary(rawText: string): ParsedSummarySection[] {
   }
 
   // Pattern 2: Continuous text with labels like "Key decisions:", "Critical risks:", "Immediate next steps:"
-  const labelRegex = /(?:^|\n|\.\s+|;\s*)(Key decisions?|Decisions?|Consensus|Critical risks?|Strategic risks?|Risks?|Blockers?|Immediate next steps?|Next steps?|Action items?|Actions?|Executive overview|Overview|Key takeaways?|Discussion points?):\s*/gi;
+  const labelRegex = /(?:^|\n|\.\s+|;\s*)(Key decisions?|Decisions?|Consensus|Critical risks?|Strategic risks?|Risks?|Blockers?|Immediate next steps?|Next steps?|Action items?|Actions?|Executive overview|Overview|Key discussion topics?|Key topics?|Discussion points?):\s*/gi;
   const matches = Array.from(cleanText.matchAll(labelRegex));
 
   if (matches.length > 0) {
@@ -215,7 +271,7 @@ function parseExecutiveSummary(rawText: string): ParsedSummarySection[] {
     const firstMatch = matches[0];
     if (firstMatch.index !== undefined && firstMatch.index > 0) {
       const intro = cleanText.slice(0, firstMatch.index).trim();
-      if (intro.length > 10) {
+      if (intro.length > 10 && !/^(?:Date|Attendees):\s/i.test(intro)) {
         sections.push({
           title: "Executive Overview",
           type: "overview",
@@ -259,7 +315,7 @@ function parseExecutiveSummary(rawText: string): ParsedSummarySection[] {
   const fallbackPoints = splitIntoBulletPoints(cleanText);
   return [
     {
-      title: "Executive Summary",
+      title: "Executive Overview",
       type: "overview",
       content: capitalizeFirstLetter(cleanText),
       items: fallbackPoints.length > 1 ? fallbackPoints : undefined,
@@ -561,23 +617,25 @@ function MeetingProcessingScreen({
   retrying: boolean;
 }) {
   const queryClient = useQueryClient();
-  const { progressData } = useProcessingProgress(meeting.id);
+  const isTerminal = ["completed", "summary_ready", "embedding_complete", "failed"].includes(meeting.status);
+  const { progressData } = useProcessingProgress(meeting.id, !isTerminal);
   const [popupDismissed, setPopupDismissed] = useState(false);
 
-  // Poll worker status every 2 seconds while on processing screen
+  // Poll worker status every 2 seconds while actively processing
   const { data: workerStatus } = useQuery({
     queryKey: ["worker-status"],
     queryFn: () => meetingWorkspaceService.getWorkerStatus(),
-    refetchInterval: 2000,
+    refetchInterval: isTerminal ? false : 2000,
   });
 
   // Continuously invalidate & poll meeting details every 1.5s while processing
   useEffect(() => {
+    if (isTerminal) return;
     const interval = setInterval(() => {
       queryClient.invalidateQueries({ queryKey: ["meeting", meeting.id] });
     }, 1500);
     return () => clearInterval(interval);
-  }, [meeting.id, queryClient]);
+  }, [meeting.id, isTerminal, queryClient]);
 
   // Auto-invalidate query when WebSocket progress or completion event fires
   useEffect(() => {
@@ -1080,16 +1138,18 @@ export default function MeetingWorkspacePage() {
   const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
   const [intelligenceProgress, setIntelligenceProgress] = useState(0);
   const [intelligenceStep, setIntelligenceStep] = useState(0);
+  const [justSynthesized, setJustSynthesized] = useState(false);
   const intelligenceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Query meeting detail
   const { data: meeting, isLoading, error } = useQuery<MeetingDetail>({
     queryKey: ["meeting", meetingId],
     queryFn: () => meetingWorkspaceService.getMeetingDetail(meetingId),
+    staleTime: 10_000,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (!status) return 1500;
-      const isDone = ["completed", "summary_ready", "embedding_complete"].includes(status);
+      const isDone = ["completed", "summary_ready", "embedding_complete", "failed"].includes(status);
       return isDone ? false : 1500;
     },
   });
@@ -1098,11 +1158,47 @@ export default function MeetingWorkspacePage() {
     ? ["completed", "summary_ready", "embedding_complete"].includes(meeting.status)
     : false;
 
+  // Query cached full intelligence from backend DB
+  const { data: cachedIntelligence } = useQuery({
+    queryKey: ["meeting-intelligence", meetingId],
+    queryFn: () => meetingWorkspaceService.getIntelligenceCached(meetingId),
+    enabled: !!meeting && isComplete,
+    staleTime: 60_000,
+  });
+
+  // Automatically sync cached intelligence into component state
+  useEffect(() => {
+    if (cachedIntelligence && !intelligenceData) {
+      setIntelligenceData(cachedIntelligence);
+    }
+  }, [cachedIntelligence, intelligenceData]);
+
+  // Auto-generate full intelligence in background if not already cached/loaded
+  useEffect(() => {
+    if (isComplete && cachedIntelligence === null && !intelligenceData && !intelligenceLoading && !intelligenceError) {
+      meetingWorkspaceService
+        .getIntelligence(meetingId)
+        .then((data) => {
+          if (data) {
+            setIntelligenceData(data);
+            queryClient.invalidateQueries({ queryKey: ["meeting-intelligence", meetingId] });
+            queryClient.invalidateQueries({ queryKey: ["meeting-summary", meetingId] });
+            queryClient.invalidateQueries({ queryKey: ["meeting-actions", meetingId] });
+            queryClient.invalidateQueries({ queryKey: ["meeting-decisions", meetingId] });
+          }
+        })
+        .catch(() => {
+          // Graceful fallback
+        });
+    }
+  }, [isComplete, cachedIntelligence, intelligenceData, intelligenceLoading, intelligenceError, meetingId, queryClient]);
+
   // Query transcript segments
   const { data: transcriptSegments = EMPTY_ARRAY } = useQuery<TranscriptSegment[]>({
     queryKey: ["meeting-transcript", meetingId],
     queryFn: () => meetingWorkspaceService.getTranscript(meetingId),
     enabled: !!meeting && isComplete,
+    staleTime: 60_000,
   });
 
   // Query summaries
@@ -1110,6 +1206,7 @@ export default function MeetingWorkspacePage() {
     queryKey: ["meeting-summary", meetingId],
     queryFn: () => meetingWorkspaceService.getSummary(meetingId),
     enabled: !!meeting && isComplete,
+    staleTime: 60_000,
   });
 
   // Query action items
@@ -1117,6 +1214,7 @@ export default function MeetingWorkspacePage() {
     queryKey: ["meeting-actions", meetingId],
     queryFn: () => meetingWorkspaceService.getActionItems(meetingId),
     enabled: !!meeting && isComplete,
+    staleTime: 60_000,
   });
 
   const [localActionItems, setLocalActionItems] = useState<ActionItem[]>([]);
@@ -1155,6 +1253,7 @@ export default function MeetingWorkspacePage() {
     queryKey: ["meeting-decisions", meetingId],
     queryFn: () => meetingWorkspaceService.getDecisions(meetingId),
     enabled: !!meeting && isComplete,
+    staleTime: 60_000,
   });
 
   // Query OCR results
@@ -1162,6 +1261,7 @@ export default function MeetingWorkspacePage() {
     queryKey: ["meeting-ocr", meetingId],
     queryFn: () => meetingWorkspaceService.getOCR(meetingId),
     enabled: !!meeting && isComplete,
+    staleTime: 60_000,
   });
 
   // Query Meeting Questions
@@ -1169,6 +1269,7 @@ export default function MeetingWorkspacePage() {
     queryKey: ["meeting-questions", meetingId],
     queryFn: () => meetingWorkspaceService.getQuestions(meetingId),
     enabled: !!meeting && isComplete,
+    staleTime: 60_000,
   });
 
   const handleReprocess = async () => {
@@ -1258,7 +1359,9 @@ export default function MeetingWorkspacePage() {
       setIntelligenceProgress(100);
       setIntelligenceStep(STAGES.length - 1);
 
+      setJustSynthesized(true);
       setIntelligenceData(res);
+      queryClient.invalidateQueries({ queryKey: ["meeting-intelligence", meetingId] });
       queryClient.invalidateQueries({ queryKey: ["meeting-summary",   meetingId] });
       queryClient.invalidateQueries({ queryKey: ["meeting-actions",   meetingId] });
       queryClient.invalidateQueries({ queryKey: ["meeting-decisions", meetingId] });
@@ -1273,9 +1376,9 @@ export default function MeetingWorkspacePage() {
 
   // Derive full meeting summary text & parsed sections
   const activeSummaryText =
+    intelligenceData?.summary?.detailed_summary ||
     summaries[0]?.summary ||
     summaries[0]?.content ||
-    intelligenceData?.summary?.detailed_summary ||
     intelligenceData?.summary?.executive_summary ||
     intelligenceData?.summary?.executive_brief ||
     meeting?.description ||
@@ -1669,11 +1772,6 @@ export default function MeetingWorkspacePage() {
           variant="error"
           title="Meeting Not Found"
           description="The meeting you are trying to access does not exist or you do not have permission to view it."
-          action={{
-            label: "Back to Meetings",
-            onClick: () => router.push("/meetings"),
-            variant: "default",
-          }}
         />
       </div>
     );
@@ -1706,7 +1804,6 @@ export default function MeetingWorkspacePage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-3 sm:space-y-3.5">
-
       {/* ── Intelligence Progress Overlay ─────────────────────────────────── */}
       <AnimatePresence>
         {intelligenceLoading && (
@@ -1884,7 +1981,11 @@ export default function MeetingWorkspacePage() {
               ) : (
                 <>
                   <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-                  <span>Run Full Intelligence</span>
+                  <span>
+                    {intelligenceData || cachedIntelligence
+                      ? "Re-run Full Intelligence"
+                      : "Run Full Intelligence"}
+                  </span>
                 </>
               )}
             </Button>
@@ -1914,16 +2015,24 @@ export default function MeetingWorkspacePage() {
             </button>
           </motion.div>
         )}
-        {!intelligenceError && intelligenceData && !intelligenceLoading && (
+        {!intelligenceError && justSynthesized && !intelligenceLoading && (
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300"
+            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300"
           >
-            <Sparkles className="h-4 w-4 flex-shrink-0 text-emerald-400" />
-            <span className="font-semibold">Intelligence synthesis complete.</span>
-            <span className="text-emerald-400/70">Summary, action items, and decisions have been updated.</span>
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 flex-shrink-0 text-emerald-400" />
+              <span className="font-semibold">Intelligence synthesis complete.</span>
+              <span className="text-emerald-400/70 hidden sm:inline">All summary, action items, risks, and timeline have been updated.</span>
+            </div>
+            <button
+              onClick={() => setJustSynthesized(false)}
+              className="text-emerald-400 hover:text-emerald-200 transition-colors flex-shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -2416,9 +2525,9 @@ export default function MeetingWorkspacePage() {
           <BlurFade delay={0.08} inView={false}>
             {(() => {
               const summaryText =
+                intelligenceData?.summary?.detailed_summary ||
                 summaries[0]?.summary ||
                 summaries[0]?.content ||
-                intelligenceData?.summary?.detailed_summary ||
                 intelligenceData?.summary?.executive_summary ||
                 intelligenceData?.summary?.executive_brief ||
                 meeting.description;
@@ -2509,16 +2618,21 @@ export default function MeetingWorkspacePage() {
                     }
 
                     if (sec.type === "risks") {
-                      const riskItems = (sec.items && sec.items.length > 0
-                        ? sec.items
-                        : splitIntoBulletPoints(sec.content)
-                      ).filter((item) => item.length > 0);
+                      // Synchronize with activeRisks so whatever is shown in the Risks section is shown here too
+                      const riskList: string[] =
+                        activeRisks.length > 0
+                          ? activeRisks.map((r: any) => r.risk || r.description || "")
+                          : (sec.items && sec.items.length > 0
+                              ? sec.items
+                              : splitIntoBulletPoints(sec.content)
+                            ).filter(
+                              (item) =>
+                                !item.toLowerCase().includes("none identified") &&
+                                !item.toLowerCase().includes("no risk") &&
+                                !item.toLowerCase().includes("none reported")
+                            );
 
-                      const realRiskItems = riskItems.filter(
-                        (item) => !item.toLowerCase().includes("none identified") && !item.toLowerCase().includes("no risk") && !item.toLowerCase().includes("none reported")
-                      );
-
-                      const hasRealRisks = realRiskItems.length > 0 && !sec.content.toLowerCase().includes("none identified");
+                      const hasRealRisks = riskList.length > 0;
 
                       return (
                         <div
@@ -2535,7 +2649,7 @@ export default function MeetingWorkspacePage() {
                           </div>
                           {hasRealRisks ? (
                             <ul className="space-y-2 pt-1">
-                              {realRiskItems.map((item, i) => (
+                              {riskList.map((item, i) => (
                                 <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)]">
                                   <span className="h-1.5 w-1.5 rounded-full bg-rose-500 mt-2 flex-shrink-0" />
                                   <span className="leading-relaxed">{capitalizeFirstLetter(item)}</span>
@@ -2633,6 +2747,28 @@ export default function MeetingWorkspacePage() {
                       </div>
                     );
                   })}
+
+                  {/* Fallback Risks Card if activeRisks exists but parsedSections missed it */}
+                  {!parsedSections.some((s) => s.type === "risks") && activeRisks.length > 0 && (
+                    <div className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.03] dark:bg-rose-950/[0.1] p-5 sm:p-6 space-y-3.5 shadow-sm">
+                      <div className="flex items-center justify-between border-b border-rose-500/20 pb-2.5">
+                        <h4 className="font-bold text-rose-600 dark:text-rose-400 text-sm sm:text-base flex items-center gap-2">
+                          <ShieldAlert className="h-4 w-4" /> Risks & Blockers
+                        </h4>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
+                          Risks & Blockers
+                        </span>
+                      </div>
+                      <ul className="space-y-2 pt-1">
+                        {activeRisks.map((r: any, i: number) => (
+                          <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-rose-500 mt-2 flex-shrink-0" />
+                            <span className="leading-relaxed">{capitalizeFirstLetter(r.risk || r.description || "")}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {/* Key Highlights / Topics */}
                   {keyPoints && keyPoints.length > 0 && (

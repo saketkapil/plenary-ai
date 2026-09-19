@@ -301,17 +301,8 @@ class MeetingProcessingPipeline:
                 f"{len(processing_result.clean_text)} chars"); db.commit()
             self._update_status(meeting, db, progress=85)
 
-            # ── 6b. Generate summary + insights (Groq) ────────────────
-            publish_processing_event(meeting_id, "LLM", 86)
-            self._log(db, meeting_id, "summarise", "Generating summary and insights via Groq"); db.commit()
-            self._stage_summarise(
-                meeting_id=meeting_id,
-                clean_transcript=processing_result.clean_text,
-                db=db,
-            )
-
             # ── 7. Semantic chunking → save to meeting_chunks ─────────
-            publish_processing_event(meeting_id, "CHUNKING", 88)
+            publish_processing_event(meeting_id, "CHUNKING", 86)
             self._log(db, meeting_id, "chunking", "Chunking transcript for vector search"); db.commit()
             chunk_records = self._stage_chunk(
                 meeting_id=meeting_id,
@@ -319,7 +310,7 @@ class MeetingProcessingPipeline:
                 db=db,
             )
             self._log(db, meeting_id, "chunking", f"Chunking complete — {len(chunk_records)} chunks saved"); db.commit()
-            self._update_status(meeting, db, progress=90)
+            self._update_status(meeting, db, progress=88)
 
             # ── 8. Generate + store embeddings ────────────────────────
             publish_processing_event(meeting_id, "EMBEDDING", 90)
@@ -330,13 +321,23 @@ class MeetingProcessingPipeline:
                 db=db,
             )
             self._log(db, meeting_id, "embeddings", "Embeddings complete"); db.commit()
+            self._update_status(meeting, db, progress=93)
 
-            # ── 9. Final status ───────────────────────────────────────
+            # ── 9. Multi-Agent Meeting Intelligence ───────────────────
+            publish_processing_event(meeting_id, "INTELLIGENCE", 95)
+            self._log(db, meeting_id, "intelligence", "Synthesizing multi-agent meeting intelligence"); db.commit()
+            self._stage_intelligence(
+                meeting_id=meeting_id,
+                clean_transcript=processing_result.clean_text,
+                db=db,
+            )
+
+            # ── 10. Final status ──────────────────────────────────────
             publish_processing_event(meeting_id, "COMPLETED", 100)
             self._update_status(
                 meeting,
                 db,
-                status=MeetingStatus.EMBEDDING_COMPLETE,
+                status=MeetingStatus.COMPLETED,
                 progress=100,
             )
             self._log(db, meeting_id, "pipeline",
@@ -456,6 +457,103 @@ class MeetingProcessingPipeline:
                     total_frames_sampled=0,
                     frames_with_text=0,
                 )
+
+    def _stage_intelligence(
+        self,
+        meeting_id: int,
+        clean_transcript: str,
+        db: Session,
+    ) -> None:
+        """
+        Synthesize full multi-agent meeting intelligence via LangGraph.
+        Non-critical: errors log warnings and fall back to _stage_summarise so core
+        transcripts and vector embeddings are always preserved.
+        """
+        with timed_stage("intelligence"):
+            if not clean_transcript.strip():
+                logger.warning(
+                    "[intelligence] Empty transcript for meeting %d — skipping intelligence stages",
+                    meeting_id,
+                )
+                return
+
+            try:
+                from backend.services.agents.orchestrator import run_meeting_intelligence
+                from backend.services.agents.schemas import AgentCapability
+                from backend.services.agents.persistence import persist_intelligence_result
+
+                # Check meeting owner
+                m = db.query(Meeting).filter(Meeting.id == meeting_id).first()
+                user_id = getattr(m, "uploaded_by", None)
+
+                requested_caps = [
+                    AgentCapability.SUMMARIZER,
+                    AgentCapability.ACTION_ITEM,
+                    AgentCapability.DECISION,
+                    AgentCapability.RISK,
+                    AgentCapability.INSIGHTS,
+                    AgentCapability.RECOMMENDATIONS,
+                ]
+
+                logger.info(
+                    "[intelligence] Running full multi-agent intelligence for meeting %d...",
+                    meeting_id,
+                )
+                result = run_meeting_intelligence(
+                    meeting_id=meeting_id,
+                    requested_caps=requested_caps,
+                    db=db,
+                    user_id=user_id,
+                    include_timeline=True,
+                    include_speaker_insights=True,
+                    include_insights=True,
+                    include_recommendations=True,
+                )
+
+                # Persist to Summary, ActionItem, KeyDecision, Meeting.description
+                persist_intelligence_result(db, meeting_id, result)
+                db.commit()
+
+                actions_count = len(result.action_items.action_items) if result.action_items else 0
+                decisions_count = len(result.decisions.decisions) if result.decisions else 0
+                risks_count = len(result.risks.risks) if result.risks else 0
+
+                logger.info(
+                    "[intelligence] Multi-agent intelligence completed for meeting %d: %d actions, %d decisions, %d risks",
+                    meeting_id, actions_count, decisions_count, risks_count,
+                )
+                self._log(
+                    db,
+                    meeting_id,
+                    "intelligence",
+                    f"Multi-agent intelligence completed — {actions_count} action items, "
+                    f"{decisions_count} decisions, {risks_count} risks",
+                )
+                db.commit()
+
+            except Exception as exc:
+                logger.warning(
+                    "[intelligence] Multi-agent intelligence failed for meeting %d: %s. "
+                    "Falling back to standard summarisation...",
+                    meeting_id, exc, exc_info=True,
+                )
+                self._log(
+                    db,
+                    meeting_id,
+                    "intelligence",
+                    f"Multi-agent intelligence failed ({exc}), running fallback summariser",
+                    level=LogLevel.WARNING,
+                )
+                db.commit()
+                # Graceful fallback to legacy summarisation
+                try:
+                    self._stage_summarise(
+                        meeting_id=meeting_id,
+                        clean_transcript=clean_transcript,
+                        db=db,
+                    )
+                except Exception as fb_exc:
+                    logger.warning("[intelligence] Fallback summariser also failed: %s", fb_exc)
 
     def _stage_summarise(
         self,
@@ -1026,7 +1124,8 @@ class MeetingProcessingPipeline:
             import json
             import redis  # type: ignore
 
-            client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+            redis_kwargs = settings.get_redis_connection_kwargs()
+            client = redis.from_url(settings.REDIS_URL, **redis_kwargs)
             channel = f"meeting_progress:{meeting_id}"
             payload = json.dumps(
                 {

@@ -16,9 +16,9 @@ Design rules (Phase 2.1):
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.models.meeting import MeetingStatus
 from backend.schemas.ocr_result import OCRResultResponse
@@ -152,6 +152,82 @@ class MeetingDetailResponse(BaseModel):
     updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _resolve_ocr_results(cls, data: Any) -> Any:
+        import json
+        if isinstance(data, dict):
+            raw = data.get("ocr_results")
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    data["ocr_results"] = json.loads(raw)
+                except Exception:
+                    data["ocr_results"] = []
+            return data
+
+        # When reading from ORM object
+        if hasattr(data, "ocr_result_rows") and getattr(data, "ocr_result_rows", None):
+            rows = getattr(data, "ocr_result_rows")
+            if rows and not isinstance(getattr(data, "ocr_results", None), list):
+                # Set attribute on object or clone dict
+                data_dict = {
+                    "id": getattr(data, "id"),
+                    "title": getattr(data, "title"),
+                    "description": getattr(data, "description", None),
+                    "uploaded_by": getattr(data, "uploaded_by"),
+                    "expected_speakers": getattr(data, "expected_speakers", None),
+                    "file_key": getattr(data, "file_key", None),
+                    "file_size": getattr(data, "file_size", None),
+                    "mime_type": getattr(data, "mime_type", None),
+                    "status": getattr(data, "status"),
+                    "progress": getattr(data, "progress", 0),
+                    "error_message": getattr(data, "error_message", None),
+                    "processing_started_at": getattr(data, "processing_started_at", None),
+                    "processing_completed_at": getattr(data, "processing_completed_at", None),
+                    "language": getattr(data, "language", None),
+                    "duration": getattr(data, "duration", None),
+                    "raw_transcript": getattr(data, "raw_transcript", None),
+                    "transcript": getattr(data, "transcript", None),
+                    "speaker_transcript": getattr(data, "speaker_transcript", None),
+                    "ocr_results": rows,
+                    "created_at": getattr(data, "created_at"),
+                    "updated_at": getattr(data, "updated_at", None),
+                }
+                return data_dict
+        elif hasattr(data, "ocr_results") and isinstance(getattr(data, "ocr_results", None), str):
+            raw_str = getattr(data, "ocr_results")
+            if raw_str and raw_str.strip():
+                try:
+                    parsed = json.loads(raw_str)
+                    if isinstance(parsed, list):
+                        data_dict = {
+                            "id": getattr(data, "id"),
+                            "title": getattr(data, "title"),
+                            "description": getattr(data, "description", None),
+                            "uploaded_by": getattr(data, "uploaded_by"),
+                            "expected_speakers": getattr(data, "expected_speakers", None),
+                            "file_key": getattr(data, "file_key", None),
+                            "file_size": getattr(data, "file_size", None),
+                            "mime_type": getattr(data, "mime_type", None),
+                            "status": getattr(data, "status"),
+                            "progress": getattr(data, "progress", 0),
+                            "error_message": getattr(data, "error_message", None),
+                            "processing_started_at": getattr(data, "processing_started_at", None),
+                            "processing_completed_at": getattr(data, "processing_completed_at", None),
+                            "language": getattr(data, "language", None),
+                            "duration": getattr(data, "duration", None),
+                            "raw_transcript": getattr(data, "raw_transcript", None),
+                            "transcript": getattr(data, "transcript", None),
+                            "speaker_transcript": getattr(data, "speaker_transcript", None),
+                            "ocr_results": parsed,
+                            "created_at": getattr(data, "created_at"),
+                            "updated_at": getattr(data, "updated_at", None),
+                        }
+                        return data_dict
+                except Exception:
+                    pass
+        return data
 
 
 class MeetingUploadResponse(BaseModel):

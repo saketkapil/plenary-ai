@@ -12,7 +12,6 @@ import { Meeting } from "@/types";
 import {
   LayoutDashboard,
   Video,
-  Info,
   Settings,
   LogOut,
   ChevronRight,
@@ -206,7 +205,6 @@ export default function Sidebar() {
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/meetings", label: "Meetings", icon: Video },
-    { href: "/about", label: "About Us", icon: Info },
     { href: "/settings", label: "Settings", icon: Settings },
     ...((user?.role === "admin" || user?.is_admin) ? [{ href: "/admin", label: "Admin", icon: Wrench }] : []),
   ];

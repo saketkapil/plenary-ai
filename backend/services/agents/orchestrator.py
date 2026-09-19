@@ -370,6 +370,16 @@ def run_meeting_intelligence(
         except Exception as exc:
             logger.warning("Recommendations node failed: %s", exc)
 
+    # ── 13. Persist complete final result to DB cache for instant retrieval ─
+    try:
+        agent_memory.save_meeting_cache(db, meeting_id, "full_result", result)
+        if result.timeline:
+            agent_memory.save_meeting_cache(db, meeting_id, "timeline", result.timeline)
+        if result.speaker_insights:
+            agent_memory.save_meeting_cache(db, meeting_id, "speaker_insights", result.speaker_insights)
+    except Exception as exc:
+        logger.warning("Could not cache full intelligence result for meeting=%d: %s", meeting_id, exc)
+
     logger.info(
         "Intelligence complete: meeting=%d  caps=%s  errors=%d  partial=%s",
         meeting_id,
@@ -411,6 +421,30 @@ def _load_chunks_from_db(
             )
             for r in rows
         ]
+        if not chunks:
+            # Fallback to transcripts table if chunks are not yet embedded
+            from backend.models.transcript import Transcript
+            trans_rows = (
+                db.query(Transcript)
+                .filter(Transcript.meeting_id == meeting_id)
+                .order_by(Transcript.start_time.asc().nullsfirst())
+                .all()
+            )
+            if trans_rows:
+                chunks = [
+                    ChunkContext(
+                        chunk_id   = r.id,
+                        text       = r.text,
+                        speaker    = r.speaker,
+                        start_time = r.start_time,
+                        end_time   = r.end_time,
+                        score      = None,
+                    )
+                    for r in trans_rows
+                ]
+                logger.info("Loaded %d segments from transcripts fallback for meeting=%d", len(chunks), meeting_id)
+                return chunks
+
         logger.debug(
             "Loaded %d chunks from DB for meeting=%d", len(chunks), meeting_id
         )

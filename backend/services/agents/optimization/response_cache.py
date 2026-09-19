@@ -42,6 +42,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ class ResponseCache:
         self._enabled    = enabled
         self._client     = None
         self._lock       = threading.Lock()
+        self._last_failure_time = 0.0
 
         # Counters
         self._hits   = 0
@@ -317,18 +319,33 @@ class ResponseCache:
         if self._client is not None:
             return self._client
 
+        # Avoid spamming connection attempts if Redis failed recently
+        now = time.monotonic()
+        if now - self._last_failure_time < 30.0:
+            return None
+
         try:
             import redis
+            import ssl
             url = self._redis_url
             if not url:
                 from backend.config import settings
                 url = settings.REDIS_URL
-            self._client = redis.from_url(url, decode_responses=True)
-            # Ping to verify connection
-            self._client.ping()
-            logger.debug("ResponseCache: connected to Redis at %s", url)
+
+            if not url:
+                return None
+
+            kwargs = settings.get_redis_connection_kwargs(url)
+
+            client = redis.from_url(url, **kwargs)
+            # Ping to verify connection before storing client
+            client.ping()
+            self._client = client
+            logger.debug("ResponseCache: connected to Redis at %s", url.split("@")[-1])
             return self._client
         except Exception as exc:
+            self._client = None
+            self._last_failure_time = time.monotonic()
             logger.warning(
                 "ResponseCache: Redis unavailable (%s) — caching disabled for this request",
                 exc,

@@ -10,14 +10,14 @@ export interface ProgressEventData {
   timestamp?: string;
 }
 
-export function useProcessingProgress(meetingId: number | null) {
+export function useProcessingProgress(meetingId: number | null, enabled: boolean = true) {
   const { token } = useAuth();
   const [progressData, setProgressData] = useState<ProgressEventData | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    if (!meetingId || !token) return;
+    if (!meetingId || !token || !enabled) return;
 
     // Build WebSocket URL
     const isHttps = API_BASE.startsWith("https:") || (typeof window !== "undefined" && window.location.protocol === "https:");
