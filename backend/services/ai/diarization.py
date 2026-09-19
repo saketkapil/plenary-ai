@@ -411,8 +411,9 @@ class SpeakerDiarizationService:
     def _run_diarization(
         self,
         audio_path: Path,
-        num_speakers: Optional[int],
+        num_speakers: Optional[int] = None,
         min_speakers: Optional[int] = None,
+        max_speakers: Optional[int] = None,
     ) -> DiarizationResult:
         """Load the pipeline and run inference using a waveform dict input."""
         pipeline = _get_pipeline()
@@ -429,8 +430,14 @@ class SpeakerDiarizationService:
             )
             if effective_min is not None and effective_min > 1:
                 inference_kwargs["min_speakers"] = effective_min
-            if settings.DIARIZATION_MAX_SPEAKERS:
-                inference_kwargs["max_speakers"] = settings.DIARIZATION_MAX_SPEAKERS
+
+            effective_max = (
+                max_speakers
+                if max_speakers is not None
+                else settings.DIARIZATION_MAX_SPEAKERS
+            )
+            if effective_max is not None:
+                inference_kwargs["max_speakers"] = effective_max
 
         logger.info(
             "──── DIARIZATION CONFIG ────\n"

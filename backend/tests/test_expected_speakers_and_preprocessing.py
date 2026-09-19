@@ -96,6 +96,26 @@ class TestExpectedSpeakersGuidance:
                 max_speakers=None,
             )
 
+    def test_run_diarization_accepts_max_speakers(self):
+        svc = SpeakerDiarizationService()
+        mock_pipeline = MagicMock()
+        mock_annotation = MagicMock()
+        mock_annotation.speaker_diarization.itertracks.return_value = []
+        mock_pipeline.return_value = mock_annotation
+
+        with patch("backend.services.ai.diarization._get_pipeline", return_value=mock_pipeline), \
+             patch("backend.services.ai.diarization._load_audio_as_waveform_dict", return_value={"waveform": MagicMock(), "sample_rate": 16000}):
+            result = svc._run_diarization(
+                Path("dummy.wav"),
+                num_speakers=None,
+                min_speakers=2,
+                max_speakers=5,
+            )
+            assert isinstance(result, DiarizationResult)
+            _, kwargs = mock_pipeline.call_args
+            assert kwargs.get("min_speakers") == 2
+            assert kwargs.get("max_speakers") == 5
+
 
 class TestMeetingSchemaValidation:
     """Tests Pydantic validation on expected_speakers field."""
