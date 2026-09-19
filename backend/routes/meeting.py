@@ -40,7 +40,7 @@ from backend.schemas.meeting import (
 from backend.schemas.meeting_chunk import MeetingChunkResponse
 from backend.schemas.processing import ChunksListResponse
 from backend.auth.dependencies import get_current_user
-from backend.services.meeting_service import upload_meeting_file
+from backend.services.meeting_service import upload_meeting_file, delete_meeting_and_dependencies
 from backend.services import storage_service
 from backend.config import settings
 from backend.services.agents.schemas import AgentCapability, MeetingIntelligenceResult
@@ -594,24 +594,11 @@ async def delete_meeting(
 
     meeting = await _get_owned_meeting_or_404(meeting_id, db, current_user)
 
-    # Delete uploaded file from storage
-    files_to_delete = []
-
-    if meeting.file_key:
-        files_to_delete.append(meeting.file_key)
-
-    # Delete files from storage (continue even if some deletions fail)
-    for file_key in files_to_delete:
-        try:
-            storage_service.delete_file(file_key)
-            logger.info(f"Deleted file from storage: {file_key}")
-        except Exception as exc:
-            # Log the error but continue with deletion
-            logger.error(f"Failed to delete file {file_key}: {exc}")
-
-    # Delete meeting from database
-    db.delete(meeting)
-    await db_commit(db)
+    await delete_meeting_and_dependencies(
+        meeting_id=meeting.id,
+        file_key=meeting.file_key,
+        db=db,
+    )
 
     logger.info(f"User {current_user.id} deleted meeting {meeting_id}")
     return None

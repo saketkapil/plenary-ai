@@ -159,3 +159,71 @@ async def upload_meeting_file(
         ) from exc
 
     return meeting
+
+
+async def delete_meeting_and_dependencies(
+    meeting_id: int,
+    file_key: str | None,
+    db,
+) -> None:
+    """
+    Permanently delete a meeting and all of its associated dependencies:
+    1. Removes audio/video/slides storage files from Supabase/storage service.
+    2. Atomically purges child rows in dependent tables to satisfy foreign key constraints:
+       - transcripts, ocr_results, meeting_chunks, summaries, action_items, key_decisions,
+         meeting_questions, processing_logs, agent_output_cache, and platform telemetry.
+    3. Deletes the meeting record itself.
+    4. Commits the transaction to PostgreSQL.
+    """
+    from sqlalchemy import delete as sql_delete
+    from backend.database.database import db_execute, db_commit
+    from backend.models.meeting import Meeting
+    from backend.models.transcript import Transcript
+    from backend.models.ocr_result import OCRResult
+    from backend.models.meeting_chunk import MeetingChunk
+    from backend.models.summary import Summary
+    from backend.models.action_item import ActionItem
+    from backend.models.key_decision import KeyDecision
+    from backend.models.meeting_question import MeetingQuestion
+    from backend.models.processing_log import ProcessingLog
+    from backend.services.agents.memory import AgentOutputCache
+    from backend.models.platform import TokenUsage, AICost, GuardrailEvent, ModelRoutingLog
+
+    # 1. Clean up file from cloud storage
+    if file_key:
+        try:
+            storage_service.delete_file(file_key)
+            logger.info("Deleted file %s from storage for meeting %d", file_key, meeting_id)
+        except Exception as exc:
+            logger.warning("Failed to delete storage file %s for meeting %d: %s", file_key, meeting_id, exc)
+
+    # 2. Child models to delete in order of dependency
+    child_models = [
+        Transcript,
+        OCRResult,
+        MeetingChunk,
+        Summary,
+        ActionItem,
+        KeyDecision,
+        MeetingQuestion,
+        ProcessingLog,
+        AgentOutputCache,
+        TokenUsage,
+        AICost,
+        GuardrailEvent,
+        ModelRoutingLog,
+    ]
+
+    for model in child_models:
+        try:
+            await db_execute(db, sql_delete(model).where(model.meeting_id == meeting_id))
+        except Exception as exc:
+            logger.warning("Failed deleting child records from %s for meeting %d: %s", model.__name__, meeting_id, exc)
+
+    # 3. Delete meeting row itself
+    await db_execute(db, sql_delete(Meeting).where(Meeting.id == meeting_id))
+
+    # 4. Commit transaction
+    await db_commit(db)
+    logger.info("Meeting %d and all dependent records permanently deleted", meeting_id)
+
