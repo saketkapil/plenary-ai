@@ -1,7 +1,6 @@
 "use client";
 
 import { ReactNode } from "react";
-import { AuthProvider } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { ShieldCheck, Sun, Moon } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -140,9 +139,5 @@ function AuthLayoutContent({ children }: { children: ReactNode }) {
 }
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
-  return (
-    <AuthProvider>
-      <AuthLayoutContent>{children}</AuthLayoutContent>
-    </AuthProvider>
-  );
+  return <AuthLayoutContent>{children}</AuthLayoutContent>;
 }

@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 const STATUS_STYLES: Record<string, string> = {
   uploaded: "bg-blue-500/10 text-blue-400 border-blue-500/25",
@@ -36,15 +37,26 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function AdminMeetingsPage() {
+  const searchParams = useSearchParams();
+  const initialStatus = searchParams?.get("status") || "";
+
   const [data, setData] = useState<AdminMeetingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [page, setPage] = useState(1);
   const [deleteModal, setDeleteModal] = useState<AdminMeeting | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const urlStatus = searchParams?.get("status");
+    if (urlStatus !== null && urlStatus !== undefined && urlStatus !== statusFilter) {
+      setStatusFilter(urlStatus);
+      setPage(1);
+    }
+  }, [searchParams]);
 
   const fetchMeetings = useCallback(async () => {
     setLoading(true);
@@ -263,7 +275,7 @@ export default function AdminMeetingsPage() {
                       <td className="px-4 py-3 text-center">
                         <div className="inline-flex items-center gap-1.5">
                           <Link
-                            href={`/meetings/${mtg.id}`}
+                            href={`/meetings/${mtg.id}?from=admin`}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-amber-500/30 hover:text-amber-400 hover:bg-amber-500/5 transition-all"
                           >
                             <ExternalLink size={11} />

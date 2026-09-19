@@ -89,10 +89,11 @@ def get_llm(
         model       = model,
         temperature = temp,
         api_key     = settings.GROQ_API_KEY,
+        max_tokens  = getattr(settings, "GROQ_MAX_TOKENS", 4096) or 4096,
     )
 
     # Groq JSON mode for supported models
-    if json_mode and any(k in model for k in ("70b", "120b", "compound", "gpt", "qwen")):
+    if json_mode and any(k in model for k in ("70b", "120b", "compound", "gpt", "qwen", "20b")):
         kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
 
     logger.debug("Building ChatGroq: model=%s  temp=%.1f  json_mode=%s",

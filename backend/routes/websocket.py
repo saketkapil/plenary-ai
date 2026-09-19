@@ -204,7 +204,8 @@ async def meeting_progress_ws(
         try:
             import redis.asyncio as aioredis  # type: ignore
 
-            redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+            redis_kwargs = settings.get_redis_connection_kwargs()
+            redis_client = aioredis.from_url(settings.REDIS_URL, **redis_kwargs)
             pubsub = redis_client.pubsub()
             await pubsub.subscribe(channel)
 
@@ -219,7 +220,10 @@ async def meeting_progress_ws(
                 # Always clean up the subscription — no memory leaks on disconnect.
                 try:
                     await pubsub.unsubscribe(channel)
-                    await pubsub.close()
+                    if hasattr(pubsub, "aclose"):
+                        await pubsub.aclose()
+                    else:
+                        await pubsub.close()
                     await redis_client.aclose()
                 except Exception:  # noqa: BLE001
                     pass

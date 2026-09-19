@@ -4,9 +4,6 @@ import { useState, useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
-  Bell,
-  Sun,
-  Moon,
   Menu,
   Video,
   ChevronRight,
@@ -14,6 +11,7 @@ import {
   Calendar,
   Sparkles,
   X,
+  ArrowLeft,
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { motion, AnimatePresence } from "motion/react";
@@ -33,7 +31,7 @@ const PAGE_TITLES: Record<string, string> = {
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, toggleTheme, toggleMobileNav } = useTheme();
+  const { toggleMobileNav } = useTheme();
 
   // Search states
   const [searchQuery, setSearchQuery] = useState("");
@@ -42,16 +40,35 @@ export default function Header() {
   const [isSearching, setIsSearching] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  const [showNotifications, setShowNotifications] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const isMeetingDetails = pathname.startsWith("/meetings/");
 
   const pageTitle =
     PAGE_TITLES[pathname] !== undefined
       ? PAGE_TITLES[pathname]
-      : pathname.startsWith("/meetings/")
-      ? "Meeting Details"
-      : "Plenary AI";
+      : isMeetingDetails
+        ? "Meeting Details"
+        : "Plenary AI";
+
+  const handleBack = () => {
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const fromAdmin =
+        searchParams.get("from") === "admin" ||
+        document.referrer.includes("/admin");
+      if (fromAdmin) {
+        router.push("/admin/meetings");
+        return;
+      }
+      if (window.history.length > 1) {
+        router.back();
+        return;
+      }
+    }
+    router.push("/meetings");
+  };
 
   // Debounced search query
   useEffect(() => {
@@ -139,11 +156,25 @@ export default function Header() {
           <Menu className="h-5 w-5" />
         </button>
 
-        {pageTitle && (
-          <h2 className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] tracking-tight truncate max-w-[200px] sm:max-w-xs">
-            {pageTitle}
-          </h2>
-        )}
+        <div className="flex items-center gap-2">
+          {isMeetingDetails && (
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Back"
+              title="Go back"
+              className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-input)] hover:bg-amber-500/15 hover:border-amber-500/40 text-[var(--text-secondary)] hover:text-amber-600 dark:hover:text-amber-300 transition-all cursor-pointer shadow-sm group active:scale-95 flex-shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4 group-hover:-translate-x-0.5 transition-transform" />
+            </button>
+          )}
+
+          {pageTitle && (
+            <h2 className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] tracking-tight truncate max-w-[200px] sm:max-w-xs">
+              {pageTitle}
+            </h2>
+          )}
+        </div>
       </div>
 
       {/* Center/Right: Search Bar & Actions */}
@@ -271,72 +302,6 @@ export default function Header() {
                     <Sparkles className="h-3 w-3" />
                     <span>View all matching results in Search & AI →</span>
                   </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Theme Toggle Button (Light/Dark mode) */}
-        <motion.button
-          id="theme-toggle-button"
-          onClick={toggleTheme}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.92 }}
-          transition={{ duration: 0.15 }}
-          title={theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"}
-          className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-[var(--bg-input)] border border-[var(--border-color)] hover:border-amber-500/35 hover:bg-amber-500/10 text-amber-400 transition-all cursor-pointer"
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            {theme === "dark" ? (
-              <motion.div
-                key="sun"
-                initial={{ rotate: -90, opacity: 0, scale: 0.7 }}
-                animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                exit={{ rotate: 90, opacity: 0, scale: 0.7 }}
-                transition={{ duration: 0.18 }}
-              >
-                <Sun className="h-4 w-4 text-amber-400" />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="moon"
-                initial={{ rotate: 90, opacity: 0, scale: 0.7 }}
-                animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                exit={{ rotate: -90, opacity: 0, scale: 0.7 }}
-                transition={{ duration: 0.18 }}
-              >
-                <Moon className="h-4 w-4 text-amber-700" />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.button>
-
-        {/* Notifications Icon & Dropdown */}
-        <div className="relative">
-          <motion.button
-            onClick={() => setShowNotifications(!showNotifications)}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.92 }}
-            transition={{ duration: 0.15 }}
-            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-amber-200 hover:border-amber-500/35 hover:bg-amber-500/10 transition-colors cursor-pointer"
-            title="Notifications"
-          >
-            <Bell className="h-4 w-4" />
-          </motion.button>
-
-          <AnimatePresence>
-            {showNotifications && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 6 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-[var(--bg-modal)] border border-amber-500/25 p-4 shadow-2xl shadow-red-950/40 backdrop-blur-2xl z-50"
-              >
-                <p className="font-serif font-bold text-xs text-[var(--text-primary)] mb-2">Notifications</p>
-                <div className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  No new notifications. Pipeline progress events appear in real-time on your dashboard.
                 </div>
               </motion.div>
             )}

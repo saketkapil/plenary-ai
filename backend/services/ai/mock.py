@@ -87,13 +87,28 @@ class MockAI(AIInterface):
         Returns:
             OCRResult with 3-7 fake text regions
         """
-        regions = []
-        for i in range(random.randint(3, 7)):
-            regions.append(OCRTextRegion(
-                frame_timestamp=round(random.uniform(0, 300), 2),
-                text=f"OCR extracted text block {i+1} containing meeting notes and action items.",
-                confidence=round(random.uniform(0.7, 0.99), 3),
-            ))
+        regions = [
+            OCRTextRegion(
+                frame_timestamp=15.0,
+                text="Slide 1: Executive Architecture & System Roadmap\n• Multi-Agent Pipeline: Parallel Graph Execution\n• Persistence Layer: PostgreSQL + pgvector Schema\n• Target SLA: < 45s end-to-end processing latency",
+                confidence=0.98,
+            ),
+            OCRTextRegion(
+                frame_timestamp=45.0,
+                text="Slide 2: Processing Pipeline Benchmarks\n• Whisper Audio Diarization: Completed in 12.4s\n• OCR Frame Ingestion: Completed in 4.8s\n• Groq LLM Multi-Agent Extraction: Completed in 6.2s",
+                confidence=0.96,
+            ),
+            OCRTextRegion(
+                frame_timestamp=110.0,
+                text="Slide 3: Risk Mitigation & Concurrency Limits\n• Rate Limits: Token budget isolation per agent\n• Worker Spikes: Staged background Celery queues\n• Fallback Engine: Graceful local model failover",
+                confidence=0.94,
+            ),
+            OCRTextRegion(
+                frame_timestamp=180.0,
+                text="Slide 4: Immediate Sprint Deliverables & Ownership\n• Alice: Deploy updated agent prompts & persistence hooks\n• Bob: Validate pipeline across sample recordings\n• Charlie: Schedule stakeholder demo and sign-off",
+                confidence=0.97,
+            ),
+        ]
         
         return OCRResult(
             regions=regions,
@@ -113,9 +128,24 @@ class MockAI(AIInterface):
         """
         return SummaryResult(
             summary=(
-                "This meeting covered project planning and timeline discussions. "
-                "Key topics included feature development priorities, resource allocation, "
-                "and upcoming deliverables. Several action items were assigned to team members."
+                "### Executive Overview\n"
+                "The executive leadership and engineering teams conducted an in-depth review of core system architecture, pipeline orchestration, and milestone deliverables for the upcoming platform release. "
+                "The discussion centered on unifying multi-agent workflows, establishing resilient data persistence, and delivering an intuitive real-time meeting intelligence interface.\n\n"
+                "### Key Discussion Topics\n"
+                "- Multi-Agent Graph Architecture: Evaluated parallel agent execution nodes for summarization, action item extraction, decision analysis, and risk detection with token budget isolation.\n"
+                "- Persistence & Vector Storage: Reviewed PostgreSQL relational schema, pgvector semantic search integration, and state caching mechanisms for low-latency queries.\n"
+                "- UI/UX Workspace Experience: Assessed workspace tab layouts, dynamic execution streaming, and responsive design systems across desktop and mobile form factors.\n\n"
+                "### Key Decisions & Consensus\n"
+                "- Standardize multi-agent output format across automated background pipeline and manual intelligence runs (Alice / Consensus).\n"
+                "- Adopt PostgreSQL and pgvector for all persistent metadata, agent memories, and semantic chunk searches (Bob).\n"
+                "- Enforce strict 5-section markdown executive summary specifications across all AI generation pipelines (Charlie).\n\n"
+                "### Risks & Blockers\n"
+                "- High concurrency API rate limits during large batch document processing; mitigation includes token budgeting, exponential backoff, and local model fallbacks.\n"
+                "- Memory spikes during simultaneous audio transcription and video OCR extraction; mitigation includes staged worker execution queues.\n\n"
+                "### Immediate Next Steps\n"
+                "- Deploy updated prompt orchestrators and database persistence hooks across all agent nodes (Owner: Alice, Deadline: Friday EOD).\n"
+                "- Validate end-to-end processing pipeline across sample recordings and benchmark latency (Owner: Bob, Deadline: Next Tuesday).\n"
+                "- Schedule stakeholder demo and sign-off meeting for the executive leadership team (Owner: Charlie, Deadline: Next Sprint)."
             ),
             model_used="mock-llm-summary-v1",
             summary_type="detailed",
@@ -136,19 +166,19 @@ class MockAI(AIInterface):
         return AIInsights(
             action_items=[
                 ActionItem(
-                    task="Draft initial project requirements document",
+                    task="Deploy updated prompt orchestrators and database persistence hooks across all agent nodes",
                     assignee="Alice",
                     deadline=deadline,
                     priority="high",
                 ),
                 ActionItem(
-                    task="Schedule follow-up planning session",
+                    task="Validate end-to-end processing pipeline across sample recordings and benchmark latency",
                     assignee="Bob",
                     deadline=deadline,
                     priority="medium",
                 ),
                 ActionItem(
-                    task="Review API documentation",
+                    task="Schedule stakeholder demo and sign-off meeting for the executive leadership team",
                     assignee="Charlie",
                     deadline=deadline,
                     priority="low",
@@ -156,24 +186,29 @@ class MockAI(AIInterface):
             ],
             key_decisions=[
                 KeyDecision(
-                    decision="Use PostgreSQL as the primary database for the project",
+                    decision="Standardize multi-agent output format across automated background pipeline and manual intelligence runs",
                     speaker="Alice",
-                    timestamp=12.5,
+                    timestamp=15.0,
                 ),
                 KeyDecision(
-                    decision="Launch MVP by end of quarter",
+                    decision="Adopt PostgreSQL and pgvector for all persistent metadata, agent memories, and semantic chunk searches",
                     speaker="Bob",
                     timestamp=45.0,
+                ),
+                KeyDecision(
+                    decision="Enforce strict 5-section markdown executive summary specifications across all AI generation pipelines",
+                    speaker="Charlie",
+                    timestamp=75.0,
                 ),
             ],
             questions=[
                 MeetingQuestionAnswer(
-                    question="What is the expected timeline for the first prototype?",
-                    answer="We expect to have the first prototype ready in approximately 6 weeks.",
+                    question="What is the expected latency for full meeting intelligence generation?",
+                    answer="Under 45 seconds total execution time across transcription, diarization, OCR, and multi-agent synthesis.",
                 ),
                 MeetingQuestionAnswer(
-                    question="How will we handle authentication?",
-                    answer="We will implement OAuth2 with JWT tokens for authentication.",
+                    question="How is database state consistency ensured across agent execution runs?",
+                    answer="Through transactional commits and dual-layer caching in AgentMemory and PostgreSQL.",
                 ),
             ],
             model_used="mock-llm-insights-v1",

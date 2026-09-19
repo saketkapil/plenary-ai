@@ -51,13 +51,9 @@ def _get_redis_client():
     global _redis_pool
     if _redis_pool is None:
         import redis as redis_lib
-        kwargs = {
-            "decode_responses": True,
-            "socket_timeout": 3.0,
-            "socket_connect_timeout": 3.0,
-        }
-        if settings.REDIS_URL.startswith("rediss://"):
-            kwargs["ssl_cert_reqs"] = None
+        kwargs = settings.get_redis_connection_kwargs()
+        kwargs["socket_timeout"] = 1.5
+        kwargs["socket_connect_timeout"] = 1.5
         _redis_pool = redis_lib.ConnectionPool.from_url(settings.REDIS_URL, **kwargs)
     import redis as redis_lib
     return redis_lib.Redis(connection_pool=_redis_pool)
@@ -603,7 +599,7 @@ async def get_admin_meetings(
     total = (await db_execute(db, count_stmt)).scalar() or 0
     total_pages = max(1, (total + limit - 1) // limit)
 
-    # Fetch meetings with owner info
+    # Fetch meetings with owner info (lightweight query without transferring heavy transcript text)
     stmt = (
         select(
             Meeting.id,
@@ -613,7 +609,7 @@ async def get_admin_meetings(
             Meeting.duration,
             Meeting.file_size,
             Meeting.retry_count,
-            Meeting.transcript,
+            case((Meeting.transcript.isnot(None), True), else_=False).label("has_transcript"),
             Meeting.created_at,
             User.full_name.label("owner_name"),
             User.email.label("owner_email"),
@@ -640,7 +636,7 @@ async def get_admin_meetings(
             duration=row.duration,
             file_size=row.file_size,
             retry_count=row.retry_count or 0,
-            has_transcript=bool(row.transcript),
+            has_transcript=bool(row.has_transcript),
             has_summary=False,  # Would need to join summaries table
             created_at=row.created_at,
         )

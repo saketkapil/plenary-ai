@@ -25,7 +25,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -38,6 +38,30 @@ class TranscriptRef(BaseModel):
     start_time: Optional[float] = Field(None, description="seconds from start")
     end_time:   Optional[float] = Field(None, description="seconds from start")
     quote:      Optional[str]   = Field(None, description="verbatim excerpt (≤ 200 chars)")
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def _parse_time(cls, val: Any) -> Optional[float]:
+        if val is None or val == "" or val == "null":
+            return None
+        if isinstance(val, (int, float)):
+            return float(val)
+        if isinstance(val, str):
+            val = val.strip()
+            if ":" in val:
+                parts = val.split(":")
+                try:
+                    if len(parts) == 2:
+                        return float(parts[0]) * 60 + float(parts[1])
+                    if len(parts) == 3:
+                        return float(parts[0]) * 3600 + float(parts[1]) * 60 + float(parts[2])
+                except (ValueError, TypeError):
+                    return None
+            try:
+                return float(val)
+            except (ValueError, TypeError):
+                return None
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -119,12 +143,26 @@ class Priority(str, Enum):
 
 
 class ActionItem(BaseModel):
+    model_config = {"extra": "ignore"}
+
     task:     str            = Field(..., description="What needs to be done")
     owner:    Optional[str]  = Field(None, description="Person responsible (null if unclear)")
     deadline: Optional[str]  = Field(None, description="ISO-8601 date or natural language")
     priority: Priority       = Field(Priority.MEDIUM)
     status:   Literal["open", "in_progress", "done"] = "open"
     source:   Optional[TranscriptRef] = Field(None, description="Where this was found")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_action_item(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            status = values.get("status")
+            if status not in ("open", "in_progress", "done"):
+                values["status"] = "open"
+            deadline = values.get("deadline")
+            if deadline is not None and not isinstance(deadline, str):
+                values["deadline"] = str(deadline)
+        return values
 
 
 class ActionItemOutput(BaseModel):
@@ -141,6 +179,8 @@ class ActionItemOutput(BaseModel):
 # ---------------------------------------------------------------------------
 
 class Decision(BaseModel):
+    model_config = {"extra": "ignore"}
+
     description: str            = Field(..., description="What was decided")
     decision_type: Literal[
         "decision", "agreement", "conclusion", "approval", "rejection"
@@ -153,6 +193,16 @@ class Decision(BaseModel):
         description="Transcript reference for traceability"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _remap_decision_fields(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            if not values.get("description") and values.get("decision"):
+                values["description"] = values["decision"]
+            elif not values.get("description"):
+                values["description"] = ""
+        return values
+
 
 class DecisionOutput(BaseModel):
     schema_version: Literal["1.0"] = "1.0"
@@ -161,6 +211,11 @@ class DecisionOutput(BaseModel):
 
     def model_post_init(self, __context: Any) -> None:
         self.total = len(self.decisions)
+
+
+# Export aliases for compatibility with meeting/intelligence routers
+AgentActionItem = ActionItem
+AgentDecision = Decision
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +230,8 @@ class Severity(str, Enum):
 
 
 class RiskItem(BaseModel):
-    description:   str      = Field(..., description="What the risk/blocker is")
+    description:   str      = Field("", description="What the risk/blocker is")
+    risk:          Optional[str] = Field(None, description="Alias for description")
     risk_type: Literal[
         "risk", "blocker", "dependency", "escalation", "unresolved_issue"
     ] = "risk"
@@ -185,6 +241,19 @@ class RiskItem(BaseModel):
     )
     owner:         Optional[str] = Field(None)
     source:        TranscriptRef = Field(default_factory=TranscriptRef)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sync_risk_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if not data.get("description") and data.get("risk"):
+                data["description"] = data["risk"]
+            elif not data.get("risk") and data.get("description"):
+                data["risk"] = data["description"]
+        return data
+
+
+AgentRisk = RiskItem
 
 
 class RiskOutput(BaseModel):

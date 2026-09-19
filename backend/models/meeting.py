@@ -111,6 +111,13 @@ class Meeting(Base):
     # NOTE: This is a TEXT column, NOT a relationship. The relationship is named ocr_result_rows below.
     ocr_results = Column(Text, nullable=True)
 
+    # -------- Diarization hints (user-supplied, optional) --------
+    # User-supplied expected speaker count. NULL → Pyannote auto-detects.
+    # When set, the pipeline converts this to min/max_speakers hints for
+    # Pyannote so the clustering does not collapse multiple participants
+    # into one label (e.g. dominant near-mic speaker + all others → 2).
+    expected_speakers = Column(Integer, nullable=True, default=None)
+
     # -------- Timestamps --------
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
