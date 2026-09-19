@@ -43,6 +43,7 @@ import {
   Filter,
   ArrowRight,
   Cpu,
+  Trash2,
 } from "lucide-react";
 import { MeetingStatusBadge } from "@/components/ui/badge-variants";
 import { StatCard } from "@/components/ui/stat-card";
@@ -51,6 +52,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { motion, AnimatePresence } from "motion/react";
+import { DeleteMeetingModal } from "@/components/meetings/DeleteMeetingModal";
 
 const EMPTY_ARRAY: any[] = [];
 
@@ -1127,6 +1129,27 @@ export default function MeetingWorkspacePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [reprocessing, setReprocessing] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingMeeting, setIsDeletingMeeting] = useState(false);
+
+  const handleDeleteMeeting = async () => {
+    if (!meetingId) return;
+    setIsDeletingMeeting(true);
+    try {
+      await api.delete(`/meetings/${meetingId}`);
+      queryClient.setQueryData<any[]>(["meetings"], (old) =>
+        old ? old.filter((m: any) => m.id !== meetingId) : []
+      );
+      queryClient.invalidateQueries({ queryKey: ["meetings"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      router.push("/meetings");
+    } catch (err) {
+      alert(getErrorMessage(err));
+    } finally {
+      setIsDeletingMeeting(false);
+      setShowDeleteModal(false);
+    }
+  };
 
   const [selectedSpeaker, setSelectedSpeaker] = useState<string>("all");
   const [selectedSpeakerTab, setSelectedSpeakerTab] = useState<string>("all");
@@ -1978,6 +2001,17 @@ export default function MeetingWorkspacePage() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${reprocessing ? "animate-spin text-amber-400" : "text-amber-400/80"}`} />
               <span>{reprocessing ? "Reprocessing..." : "Reprocess"}</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowDeleteModal(true)}
+              className="gap-1.5 border-rose-500/30 bg-rose-500/10 text-rose-400 hover:text-rose-200 hover:bg-rose-500/20 hover:border-rose-500/50 cursor-pointer transition-colors"
+              title="Delete this meeting"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+              <span>Delete</span>
             </Button>
 
             <Button
@@ -3600,6 +3634,18 @@ export default function MeetingWorkspacePage() {
           </BlurFade>
         )}
       </div>
+
+      {/* Delete Meeting Confirmation Popover */}
+      <DeleteMeetingModal
+        isOpen={showDeleteModal}
+        meetingTitle={meeting?.title}
+        meetingId={meetingId}
+        onClose={() => {
+          if (!isDeletingMeeting) setShowDeleteModal(false);
+        }}
+        onConfirm={handleDeleteMeeting}
+        isDeleting={isDeletingMeeting}
+      />
     </div>
   );
 }

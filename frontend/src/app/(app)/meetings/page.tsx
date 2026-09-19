@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { motion, AnimatePresence } from "motion/react";
+import { DeleteMeetingModal } from "@/components/meetings/DeleteMeetingModal";
 
 // ── Status Filter Options ──────────────────────────────────────────────────────
 const STATUS_FILTERS = [
@@ -460,7 +461,8 @@ function MeetingsContent() {
   const [statusFilter, setStatusFilter] = useState(searchParams?.get("status") || "");
   const [searchTerm, setSearchTerm] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [meetingToDelete, setMeetingToDelete] = useState<Meeting | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Read upload param from query
   useEffect(() => {
@@ -500,17 +502,28 @@ function MeetingsContent() {
     return matchStatus && matchSearch;
   });
 
-  const handleDelete = async (meetingId: number, e: React.MouseEvent) => {
+  const handleDeleteClick = (meeting: Meeting, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm("Delete this meeting recording and all generated intelligence?")) return;
-    setDeletingId(meetingId);
+    setMeetingToDelete(meeting);
+  };
+
+  const confirmDeleteMeeting = async () => {
+    if (!meetingToDelete) return;
+    const id = meetingToDelete.id;
+    setIsDeleting(true);
     try {
-      await api.delete(`/meetings/${meetingId}`);
+      await api.delete(`/meetings/${id}`);
+      // Optimistic cache update ensures instant removal across UI without freezing
+      queryClient.setQueryData<Meeting[]>(["meetings"], (old) =>
+        old ? old.filter((m) => m.id !== id) : []
+      );
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      setMeetingToDelete(null);
     } catch (err) {
       alert(getErrorMessage(err));
     } finally {
-      setDeletingId(null);
+      setIsDeleting(false);
     }
   };
 
@@ -745,16 +758,11 @@ function MeetingsContent() {
                       )}
 
                       <button
-                        onClick={(e) => handleDelete(meeting.id, e)}
-                        disabled={deletingId === meeting.id}
+                        onClick={(e) => handleDeleteClick(meeting, e)}
                         className="rounded-md p-1 text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                         title="Delete meeting"
                       >
-                        {deletingId === meeting.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </MeetingCard>
@@ -825,16 +833,11 @@ function MeetingsContent() {
                       )}
 
                       <button
-                        onClick={(e) => handleDelete(meeting.id, e)}
-                        disabled={deletingId === meeting.id}
+                        onClick={(e) => handleDeleteClick(meeting, e)}
                         className="rounded-md p-1 text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                         title="Delete meeting"
                       >
-                        {deletingId === meeting.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
 
                       <ChevronRight className="h-4 w-4 text-[var(--text-muted)] group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
@@ -869,6 +872,17 @@ function MeetingsContent() {
           />
         )}
       </AnimatePresence>
+
+      <DeleteMeetingModal
+        isOpen={!!meetingToDelete}
+        meetingTitle={meetingToDelete?.title}
+        meetingId={meetingToDelete?.id}
+        onClose={() => {
+          if (!isDeleting) setMeetingToDelete(null);
+        }}
+        onConfirm={confirmDeleteMeeting}
+        isDeleting={isDeleting}
+      />
     </div>
   );
 }

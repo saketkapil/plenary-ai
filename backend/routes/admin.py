@@ -536,16 +536,12 @@ async def delete_admin_meeting(
             detail=f"Meeting with ID {meeting_id} not found.",
         )
 
-    # Delete file from storage
-    if meeting.file_key:
-        try:
-            from backend.services.storage.storage_service import storage_service
-            storage_service.delete_file(meeting.file_key)
-        except Exception as exc:
-            logger.warning("Failed to delete storage file %s: %s", meeting.file_key, exc)
-
-    await db.delete(meeting)
-    await db_commit(db)
+    from backend.services.meeting_service import delete_meeting_and_dependencies
+    await delete_meeting_and_dependencies(
+        meeting_id=meeting.id,
+        file_key=meeting.file_key,
+        db=db,
+    )
 
     # Invalidate stats cache
     global _health_cache
