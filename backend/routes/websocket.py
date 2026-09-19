@@ -178,69 +178,71 @@ async def meeting_progress_ws(
     )
 
     # ── 2. Send immediate snapshot so the client has current state ────────
-    snapshot = _get_meeting_snapshot(meeting_id)
-    if snapshot is None:
-        await websocket.send_text(json.dumps({
-            "event": "ERROR",
-            "progress": 0,
-            "meeting_id": meeting_id,
-            "error": "Meeting not found",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }))
-        await websocket.close(code=1011, reason="Meeting not found")
-        return
-
-    await websocket.send_text(json.dumps(snapshot))
-
-    # If already in a terminal state, nothing more to stream.
-    if snapshot["event"] in _TERMINAL_STATUSES:
-        await websocket.close(code=1000, reason="Processing already complete")
-        return
-
-    # ── 3. Subscribe to Redis pub/sub and forward events ─────────────────
-    channel = f"meeting_progress:{meeting_id}"
-
     try:
-        import redis.asyncio as aioredis  # type: ignore
+        snapshot = _get_meeting_snapshot(meeting_id)
+        if snapshot is None:
+            await websocket.send_text(json.dumps({
+                "event": "ERROR",
+                "progress": 0,
+                "meeting_id": meeting_id,
+                "error": "Meeting not found",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }))
+            await websocket.close(code=1011, reason="Meeting not found")
+            return
 
-        redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
-        pubsub = redis_client.pubsub()
-        await pubsub.subscribe(channel)
+        await websocket.send_text(json.dumps(snapshot))
+
+        # If already in a terminal state, nothing more to stream.
+        if snapshot["event"] in _TERMINAL_STATUSES:
+            await websocket.close(code=1000, reason="Processing already complete")
+            return
+
+        # ── 3. Subscribe to Redis pub/sub and forward events ─────────────────
+        channel = f"meeting_progress:{meeting_id}"
 
         try:
-            await _stream_redis_events(
-                websocket=websocket,
-                pubsub=pubsub,
-                meeting_id=meeting_id,
-                channel=channel,
-            )
-        finally:
-            # Always clean up the subscription — no memory leaks on disconnect.
+            import redis.asyncio as aioredis  # type: ignore
+
+            redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+            pubsub = redis_client.pubsub()
+            await pubsub.subscribe(channel)
+
             try:
-                await pubsub.unsubscribe(channel)
-                await pubsub.close()
-                await redis_client.aclose()
-            except Exception:  # noqa: BLE001
-                pass
+                await _stream_redis_events(
+                    websocket=websocket,
+                    pubsub=pubsub,
+                    meeting_id=meeting_id,
+                    channel=channel,
+                )
+            finally:
+                # Always clean up the subscription — no memory leaks on disconnect.
+                try:
+                    await pubsub.unsubscribe(channel)
+                    await pubsub.close()
+                    await redis_client.aclose()
+                except Exception:  # noqa: BLE001
+                    pass
 
-    except ImportError:
-        # redis.asyncio not available — fall back to polling DB.
-        logger.warning(
-            "redis.asyncio not available; falling back to DB polling for meeting %d",
-            meeting_id,
-        )
-        await _stream_db_polling(websocket=websocket, meeting_id=meeting_id)
-
-    except Exception as exc:  # noqa: BLE001
-        # Redis is unavailable — fall back to DB polling.
-        logger.warning(
-            "Redis unavailable (%s); falling back to DB polling for meeting %d",
-            exc, meeting_id,
-        )
-        try:
+        except ImportError:
+            # redis.asyncio not available — fall back to polling DB.
+            logger.warning(
+                "redis.asyncio not available; falling back to DB polling for meeting %d",
+                meeting_id,
+            )
             await _stream_db_polling(websocket=websocket, meeting_id=meeting_id)
-        except WebSocketDisconnect:
-            pass
+
+        except Exception as exc:  # noqa: BLE001
+            # Redis is unavailable — fall back to DB polling.
+            logger.warning(
+                "Redis unavailable (%s); falling back to DB polling for meeting %d",
+                exc, meeting_id,
+            )
+            await _stream_db_polling(websocket=websocket, meeting_id=meeting_id)
+
+    except (WebSocketDisconnect, RuntimeError):
+        logger.info("WS client disconnected — meeting_id=%d", meeting_id)
+        return
 
     logger.info("WS closed — user=%d meeting_id=%d", user.id, meeting_id)
 
