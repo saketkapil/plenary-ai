@@ -156,6 +156,28 @@ class PlatformAssistantService:
         meeting_id: int,
         is_admin: bool,
     ) -> AssistantResult:
+        # If admin asks a platform or database question while in a meeting, route to admin global handler
+        if is_admin:
+            q_lower = question.lower()
+            if any(k in q_lower for k in [
+                "how many meeting", "total meeting", "all meeting", "total user", "how many user",
+                "registered user", "platform", "system health", "admin stats", "database"
+            ]):
+                return self._handle_admin_global(db, question, user)
+
+        # Non-admin users are strictly restricted to their own meeting content
+        if not is_admin:
+            q_lower = question.lower()
+            if any(k in q_lower for k in [
+                "total user", "how many user", "registered user", "other user", "database stats", "admin", "system health"
+            ]):
+                return AssistantResult(
+                    answer="As a workspace member, you can only query this meeting's discussion, transcripts, action items, and decisions. Platform-wide database statistics are restricted to administrators.",
+                    sources=[],
+                    scope="user_restricted",
+                    role="user",
+                )
+
         meeting = db.query(Meeting).filter(Meeting.id == meeting_id).first()
         if not meeting:
             return AssistantResult(
@@ -444,34 +466,33 @@ class PlatformAssistantService:
     # LLM Caller with Fallback
     # ------------------------------------------------------------------
     def _call_groq(self, system_prompt: str, context: str, question: str) -> str:
-        """Call Groq API or fallback to deterministic answer."""
-        if not settings.GROQ_API_KEY:
-            return self._fallback_answer(context, question)
-
+        """Call Groq API using key manager with multi-key rotation and model fallback."""
         try:
-            from groq import Groq
+            from backend.services.ai.groq_manager import groq_key_manager
 
-            client = Groq(api_key=settings.GROQ_API_KEY)
+            # Cap context to prevent token limit blowups (preserve budget)
+            safe_context = context[:8000] if len(context) > 8000 else context
+
             user_message = (
                 f"LIVE DATABASE CONTEXT:\n"
                 f"----------------------\n"
-                f"{context}\n"
+                f"{safe_context}\n"
                 f"----------------------\n\n"
                 f"USER QUESTION: {question}"
             )
 
-            response = client.chat.completions.create(
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message},
+            ]
+
+            answer = groq_key_manager.create_chat_completion(
+                messages=messages,
                 model=settings.GROQ_MODEL,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_message},
-                ],
                 max_tokens=settings.GROQ_MAX_TOKENS,
                 temperature=settings.GROQ_TEMPERATURE,
             )
-
-            answer = response.choices[0].message.content or ""
-            return answer.strip() or "I was unable to find specific information for your question."
+            return answer or "I was unable to find specific information for your question."
 
         except Exception as exc:
             logger.error("[assistant] Groq call failed: %s. Using fallback parser.", exc)

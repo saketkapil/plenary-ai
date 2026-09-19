@@ -115,14 +115,14 @@ Rules:
 
 _INSIGHTS_SYSTEM = """\
 You are the Meeting Intelligence extraction agent for Plenary AI.
-Extract structured information from the meeting transcript and return it as a single valid JSON object with EXACTLY this shape (no extra keys, no markdown fences):
+Extract structured information from the meeting transcript and return it as a single valid JSON object with EXACTLY this shape:
 
 {
   "action_items": [
-    {"task": "<concrete, self-contained task description with full context>", "assignee": "<person name or role, or null>", "deadline": "<YYYY-MM-DD or specific timeframe or null>", "priority": "<high|medium|low>"}
+    {"task": "<concise, direct action sentence, e.g. 'Note down the review comments'>", "assignee": "<person name or role, or null>", "deadline": "<specific timeframe or null>", "priority": "<high|medium|low>"}
   ],
   "key_decisions": [
-    {"decision": "<standalone description of decision, policy, or consensus reached with rationale>", "speaker": "<speaker name or Consensus or null>", "timestamp": null}
+    {"decision": "<standalone description of decision or agreed consensus>", "speaker": "<speaker name or Consensus or null>", "timestamp": null}
   ],
   "questions": [
     {"question": "<question asked during meeting>", "answer": "<answer provided in transcript or null>"}
@@ -130,14 +130,11 @@ Extract structured information from the meeting transcript and return it as a si
 }
 
 Rules:
-- Extract EVERY action item, task, deliverable, and commitment mentioned across the entire transcript. Do not limit to 1 or 2 items; extract all of them exhaustively.
-- Extract EVERY key decision, agreed rule, architectural choice, and consensus point.
-- Priority classification: 'high' for immediate blockers or urgent deliverables (1-3 days); 'medium' for standard sprint deliverables; 'low' for exploratory or backlog tasks.
-- Only include items that are clearly present in or directly derived from the transcript.
-- Use null (not the string "null") for missing optional fields.
-- Do NOT use markdown bold asterisks (**) in task or decision descriptions.
-- Return empty arrays if no items of a type are found.
-- Return ONLY the JSON object — nothing else."""
+- Extract EVERY action item, task, deliverable, and commitment discussed across the transcript.
+- State each task clearly and concisely as a direct action sentence. Never use markdown table pipes (|) or table headers.
+- Extract all key decisions, consensus points, and agreed rules.
+- Do NOT use markdown bold asterisks (**).
+- Return ONLY the JSON object — no prose outside the JSON."""
 
 
 # ---------------------------------------------------------------------------
@@ -157,37 +154,25 @@ def _clean_str(val: Optional[str]) -> Optional[str]:
 
 def _call_groq(system: str, user_content: str, label: str, json_mode: bool = False) -> str:
     """
-    Call Groq and return the assistant message content.
-
+    Call Groq and return the assistant message content using multi-key rotation and model fallback.
     Raises SummaryException on any failure so Celery autoretry_for catches it.
     """
-    if not settings.GROQ_API_KEY:
-        raise SummaryException(
-            "GROQ_API_KEY is not set — cannot run real AI summary/insights. "
-            "Set GROQ_API_KEY in .env or use AI_PROVIDER=real."
-        )
     try:
-        from groq import Groq  # type: ignore
+        from backend.services.ai.groq_manager import groq_key_manager
 
-        client = Groq(api_key=settings.GROQ_API_KEY)
-        kwargs = {
-            "model": settings.GROQ_MODEL,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user_content},
-            ],
-            "max_tokens": settings.GROQ_MAX_TOKENS,
-            "temperature": settings.GROQ_TEMPERATURE,
-        }
-        if json_mode:
-            kwargs["response_format"] = {"type": "json_object"}
-
-        response = client.chat.completions.create(**kwargs)
-        content = response.choices[0].message.content or ""
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user_content},
+        ]
+        content = groq_key_manager.create_chat_completion(
+            messages=messages,
+            model=settings.GROQ_MODEL,
+            max_tokens=settings.GROQ_MAX_TOKENS,
+            temperature=settings.GROQ_TEMPERATURE,
+            json_mode=json_mode,
+        )
         logger.debug("[groq:%s] response_len=%d", label, len(content))
-        return content.strip()
-    except SummaryException:
-        raise
+        return content
     except Exception as exc:
         raise SummaryException(f"Groq API call failed ({label}): {exc}") from exc
 

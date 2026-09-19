@@ -708,11 +708,15 @@ class MeetingProcessingPipeline:
                                     current_sec = ""
                                 continue
 
-                            if current_sec and (l_str.startswith("-") or l_str.startswith("*") or re.match(r"^\d+\.", l_str)):
+                            if current_sec and (l_str.startswith("-") or l_str.startswith("*") or re.match(r"^\d+\.", l_str) or l_str.startswith("|")):
+                                # Skip markdown table header lines or separator rows
+                                if "|" in l_str and any(hdr in l_str.lower() for hdr in ["action |", "owner |", "deadline |", "task |", "decision |", "---"]):
+                                    continue
                                 item_text = re.sub(r"^[-*•\d+.]\s*", "", l_str).strip()
                                 item_text = re.sub(r"\*\*([^*]+)\*\*", r"\1", item_text)
                                 item_text = re.sub(r"[*_`]", "", item_text).strip()
-                                if item_text and "none identified" not in item_text.lower() and len(item_text) > 3:
+                                item_text = item_text.strip("|").strip()
+                                if item_text and "none identified" not in item_text.lower() and len(item_text) > 3 and not item_text.startswith("---"):
                                     item_key = item_text.lower()[:30]
                                     if current_sec == "actions" and item_key not in existing_tasks:
                                         db.add(ActionItem(

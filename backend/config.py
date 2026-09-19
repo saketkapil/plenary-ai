@@ -246,14 +246,11 @@ class Settings:
 
     # Fast model for Supervisor classification
     AGENT_SUPERVISOR_MODEL: str = os.getenv(
-        "AGENT_SUPERVISOR_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+        "AGENT_SUPERVISOR_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
     )
 
     # Max retries per agent on JSON parse failure
-    AGENT_MAX_RETRIES: int = int(os.getenv("AGENT_MAX_RETRIES", "2"))
-
-    # Max conversation turns kept in QA memory per session
-    AGENT_MAX_CONV_TURNS: int = int(os.getenv("AGENT_MAX_CONV_TURNS", "20"))
+    AGENT_MAX_PARSE_RETRIES: int = int(os.getenv("AGENT_MAX_PARSE_RETRIES", "2"))
 
     # Whether to use cached agent outputs (skip re-running completed agents)
     AGENT_USE_CACHE: bool = os.getenv("AGENT_USE_CACHE", "true").lower() == "true"
@@ -261,6 +258,7 @@ class Settings:
     # ==========================
     # Groq LLM (used in Phase 3 + 4)
     # ==========================
+    GROQ_API_KEYS: str = os.getenv("GROQ_API_KEYS", "")
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     GROQ_MAX_TOKENS: int = int(os.getenv("GROQ_MAX_TOKENS", "1024"))

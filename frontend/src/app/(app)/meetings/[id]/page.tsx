@@ -1430,12 +1430,18 @@ export default function MeetingWorkspacePage() {
           : nextStepsSec?.content
           ? splitIntoBulletPoints(nextStepsSec.content)
           : [];
-      const validPoints = summaryPoints.filter(
-        (t) =>
-          !t.toLowerCase().includes("none identified") &&
-          !t.toLowerCase().includes("no action") &&
-          !t.toLowerCase().includes("no next steps")
-      );
+      const validPoints = summaryPoints
+        .map((t) => t.replace(/^\|\s*/, "").replace(/\s*\|$/, "").trim())
+        .filter(
+          (t) =>
+            t.length > 3 &&
+            !t.toLowerCase().includes("none identified") &&
+            !t.toLowerCase().includes("no action") &&
+            !t.toLowerCase().includes("no next steps") &&
+            !t.startsWith("---") &&
+            !/^(?:action|task|item|owner|deadline)\s*\|/i.test(t) &&
+            !/\|(?:\s*owner|\s*deadline|\s*status)/i.test(t)
+        );
       if (validPoints.length > 0) {
         setLocalActionItems(
           validPoints.map((text, idx) => ({

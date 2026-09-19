@@ -43,7 +43,8 @@ import asyncio
 _cuda_cached: Optional[tuple[bool, str]] = None
 _worker_cache: Dict[str, Any] = {"data": None, "timestamp": 0.0}
 _health_cache: Dict[str, Any] = {"data": None, "timestamp": 0.0}
-_CACHE_TTL_SECONDS = 20.0
+_redis_cache: Dict[str, Any] = {"data": None, "timestamp": 0.0}
+_CACHE_TTL_SECONDS = 60.0
 _redis_pool = None
 
 
@@ -52,8 +53,8 @@ def _get_redis_client():
     if _redis_pool is None:
         import redis as redis_lib
         kwargs = settings.get_redis_connection_kwargs()
-        kwargs["socket_timeout"] = 1.5
-        kwargs["socket_connect_timeout"] = 1.5
+        kwargs["socket_timeout"] = 1.0
+        kwargs["socket_connect_timeout"] = 1.0
         _redis_pool = redis_lib.ConnectionPool.from_url(settings.REDIS_URL, **kwargs)
     import redis as redis_lib
     return redis_lib.Redis(connection_pool=_redis_pool)
@@ -122,15 +123,23 @@ async def _get_celery_worker_info(timeout: float = 0.5) -> Dict[str, Any]:
 
 
 def _check_redis_sync() -> tuple[bool, float, str]:
+    global _redis_cache
+    now = time.time()
+    if _redis_cache["data"] is not None and (now - _redis_cache["timestamp"]) < _CACHE_TTL_SECONDS:
+        return _redis_cache["data"]
     try:
         start = time.perf_counter()
         r = _get_redis_client()
         pong = r.ping()
         latency = (time.perf_counter() - start) * 1000
         broker_label = settings.REDIS_URL.split("@")[-1] if "@" in settings.REDIS_URL else "local"
-        return bool(pong), round(latency, 2), f"Broker connected ({broker_label})"
+        res = (bool(pong), round(latency, 2), f"Broker connected ({broker_label})")
+        _redis_cache = {"data": res, "timestamp": now}
+        return res
     except Exception as exc:
-        return False, 0.0, f"Connection failed: {str(exc)[:100]}"
+        res = (False, 0.0, f"Connection failed: {str(exc)[:100]}")
+        _redis_cache = {"data": res, "timestamp": now}
+        return res
 
 
 # ============================================================================
@@ -663,31 +672,25 @@ async def get_processing_dashboard(
 ) -> ProcessingDashboardResponse:
     """Return processing pipeline stats. Requires admin role."""
 
-    queued_count = (await db_execute(
-        db, select(func.count(Meeting.id)).where(Meeting.status == MeetingStatus.QUEUED.value)
-    )).scalar() or 0
-
-    processing_count = (await db_execute(
-        db, select(func.count(Meeting.id)).where(Meeting.status == MeetingStatus.PROCESSING.value)
-    )).scalar() or 0
-
     completed_statuses = [
         MeetingStatus.COMPLETED.value,
         MeetingStatus.EMBEDDING_COMPLETE.value,
         MeetingStatus.SUMMARY_READY.value,
     ]
-    completed_count = (await db_execute(
-        db, select(func.count(Meeting.id)).where(Meeting.status.in_(completed_statuses))
-    )).scalar() or 0
 
-    failed_count = (await db_execute(
-        db, select(func.count(Meeting.id)).where(Meeting.status == MeetingStatus.FAILED.value)
-    )).scalar() or 0
-
-    retry_count = (await db_execute(
-        db, select(func.count(Meeting.id)).where(Meeting.retry_count > 0)
-    )).scalar() or 0
-
+    counts_query = select(
+        func.count(case((Meeting.status == MeetingStatus.QUEUED.value, 1))).label("queued"),
+        func.count(case((Meeting.status == MeetingStatus.PROCESSING.value, 1))).label("processing"),
+        func.count(case((Meeting.status.in_(completed_statuses), 1))).label("completed"),
+        func.count(case((Meeting.status == MeetingStatus.FAILED.value, 1))).label("failed"),
+        func.count(case((Meeting.retry_count > 0, 1))).label("retried"),
+    )
+    counts_row = (await db_execute(db, counts_query)).first()
+    queued_count = counts_row.queued or 0 if counts_row else 0
+    processing_count = counts_row.processing or 0 if counts_row else 0
+    completed_count = counts_row.completed or 0 if counts_row else 0
+    failed_count = counts_row.failed or 0 if counts_row else 0
+    retry_count = counts_row.retried or 0 if counts_row else 0
     total_processed = completed_count
 
     # Recent failures (last 10)
@@ -872,53 +875,61 @@ async def get_system_health(
         details="API server is running",
     ))
 
-    # 2. PostgreSQL
-    try:
-        start = time.perf_counter()
-        await db_execute(db, select(func.count(User.id)))
-        pg_latency = (time.perf_counter() - start) * 1000
-        components.append(HealthComponentStatus(
-            name="PostgreSQL",
-            status="healthy",
-            latency_ms=round(pg_latency, 2),
-            details="Database responding normally",
-        ))
-    except Exception as exc:
-        components.append(HealthComponentStatus(
-            name="PostgreSQL",
-            status="offline",
-            details=f"Connection failed: {str(exc)[:100]}",
-        ))
+    # Parallel checks for PostgreSQL, Redis, and Celery
+    async def _check_pg() -> HealthComponentStatus:
+        try:
+            start = time.perf_counter()
+            await db_execute(db, select(func.count(User.id)))
+            pg_latency = (time.perf_counter() - start) * 1000
+            return HealthComponentStatus(
+                name="PostgreSQL",
+                status="healthy",
+                latency_ms=round(pg_latency, 2),
+                details="Database responding normally",
+            )
+        except Exception as exc:
+            return HealthComponentStatus(
+                name="PostgreSQL",
+                status="offline",
+                details=f"Connection failed: {str(exc)[:100]}",
+            )
 
-    # 3. Redis (async thread check)
-    redis_ok, redis_latency, redis_details = await asyncio.to_thread(_check_redis_sync)
-    components.append(HealthComponentStatus(
-        name="Redis",
-        status="healthy" if redis_ok else "offline",
-        latency_ms=redis_latency if redis_ok else None,
-        details=redis_details,
-    ))
+    async def _check_redis() -> HealthComponentStatus:
+        redis_ok, redis_latency, redis_details = await asyncio.to_thread(_check_redis_sync)
+        return HealthComponentStatus(
+            name="Redis",
+            status="healthy" if redis_ok else "offline",
+            latency_ms=redis_latency if redis_ok else None,
+            details=redis_details,
+        )
 
-    # 4. Celery Workers (cached & async thread inspection)
-    worker_info = await _get_celery_worker_info(timeout=0.8)
-    worker_count = worker_info["total_workers"]
-    stats = worker_info["stats"]
-    active = worker_info["active"]
-    total_active = sum(len(v) for v in active.values()) if active else 0
+    async def _check_celery() -> HealthComponentStatus:
+        worker_info = await _get_celery_worker_info(timeout=0.8)
+        worker_count = worker_info["total_workers"]
+        stats = worker_info["stats"]
+        active = worker_info["active"]
+        total_active = sum(len(v) for v in active.values()) if active else 0
 
-    if worker_count > 0:
-        hostnames = ", ".join(stats.keys()) if stats else "online"
-        components.append(HealthComponentStatus(
-            name="Celery Workers",
-            status="healthy",
-            details=f"{worker_count} worker(s) online, {total_active} active task(s) — {hostnames}",
-        ))
-    else:
-        components.append(HealthComponentStatus(
-            name="Celery Workers",
-            status="offline",
-            details="No active Celery workers found on broker",
-        ))
+        if worker_count > 0:
+            hostnames = ", ".join(stats.keys()) if stats else "online"
+            return HealthComponentStatus(
+                name="Celery Workers",
+                status="healthy",
+                details=f"{worker_count} worker(s) online, {total_active} active task(s) — {hostnames}",
+            )
+        else:
+            return HealthComponentStatus(
+                name="Celery Workers",
+                status="offline",
+                details="No active Celery workers found on broker",
+            )
+
+    pg_comp, redis_comp, celery_comp = await asyncio.gather(
+        _check_pg(),
+        _check_redis(),
+        _check_celery(),
+    )
+    components.extend([pg_comp, redis_comp, celery_comp])
 
     # 5. GPU Worker (cached info)
     cuda_available, cuda_details = _get_cuda_info()

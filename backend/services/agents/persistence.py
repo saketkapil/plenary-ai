@@ -87,16 +87,21 @@ def persist_intelligence_result(db: Session, meeting_id: int, result: MeetingInt
                 if l_s.startswith("#"):
                     in_sec = bool(re.search(r"step|action|deliverable", l_s, re.I))
                     continue
-                if in_sec and (l_s.startswith("-") or l_s.startswith("*") or re.match(r"^\d+\.", l_s)):
-                    t = _clean_str(re.sub(r"^[-*•\d+.]\s*", "", l_s))
-                    if t and "none identified" not in t.lower() and len(t) > 3:
-                        db.add(ActionItem(
-                            meeting_id=meeting_id,
-                            task=t,
-                            assignee=None,
-                            status="open",
-                        ))
-                        actions_saved += 1
+                if in_sec:
+                    if "|" in l_s and any(hdr in l_s.lower() for hdr in ["action |", "owner |", "deadline |", "task |", "decision |", "---"]):
+                        continue
+                    if l_s.startswith("-") or l_s.startswith("*") or re.match(r"^\d+\.", l_s):
+                        t = _clean_str(re.sub(r"^[-*•\d+.]\s*", "", l_s))
+                        if t:
+                            t = t.strip("|").strip()
+                        if t and "none identified" not in t.lower() and len(t) > 3 and not t.startswith("---"):
+                            db.add(ActionItem(
+                                meeting_id=meeting_id,
+                                task=t,
+                                assignee=None,
+                                status="open",
+                            ))
+                            actions_saved += 1
 
         # 3. Persist Decisions
         decisions_saved = 0

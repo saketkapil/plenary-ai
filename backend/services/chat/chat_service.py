@@ -259,9 +259,7 @@ class ChatService:
             )
 
         try:
-            from groq import Groq  # type: ignore
-
-            client = Groq(api_key=settings.GROQ_API_KEY)
+            from backend.services.ai.groq_manager import groq_key_manager
 
             user_message = (
                 f"MEETING CONTEXT:\n"
@@ -271,18 +269,17 @@ class ChatService:
                 f"QUESTION: {question}"
             )
 
-            response = client.chat.completions.create(
-                model=settings.GROQ_MODEL,
+            answer = groq_key_manager.create_chat_completion(
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     {"role": "user",   "content": user_message},
                 ],
+                model=settings.GROQ_MODEL,
                 max_tokens=settings.GROQ_MAX_TOKENS,
                 temperature=settings.GROQ_TEMPERATURE,
             )
 
-            answer = response.choices[0].message.content or _NO_CONTEXT_ANSWER
-            return answer.strip()
+            return answer or _NO_CONTEXT_ANSWER
 
         except Exception as exc:
             logger.error("Groq API call failed: %s", exc)
