@@ -42,7 +42,7 @@ function AppShell({ children }: { children: ReactNode }) {
   if (!isAuthenticated) return null;
 
   return (
-    <div className="flex min-h-screen text-[var(--text-primary)] relative overflow-x-hidden">
+    <div className="flex h-screen text-[var(--text-primary)] relative overflow-hidden">
       {/* Ambient glassmorphic light glow effects — Elegant Luxury Wine & Amber Aura (GPU hardware-accelerated) */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden transform-gpu" aria-hidden="true">
         <div
@@ -63,7 +63,7 @@ function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
 
       {/* Main Content Area */}
-      <div className="relative z-10 flex-1 flex flex-col min-h-screen min-w-0 md:ml-[240px] transition-[margin] duration-200">
+      <div className="relative z-10 flex-1 flex flex-col h-screen min-w-0 md:ml-[240px] transition-[margin] duration-200 overflow-hidden">
         <Header />
         <main className="flex-1 min-w-0 px-4 py-3 sm:px-6 sm:py-4 lg:px-8 lg:py-4 overflow-y-auto max-w-full">
           {children}

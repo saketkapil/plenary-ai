@@ -797,6 +797,9 @@ function MeetingProcessingScreen({
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   Please wait — your meeting is queued and will be processed automatically when the GPU is turned on.
                 </p>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  We are trying to process your meeting — as soon as the GPU worker comes online, it will pick this up automatically.
+                </p>
               </div>
 
               {/* Footer Actions */}
@@ -921,6 +924,9 @@ function MeetingProcessingScreen({
                   </p>
                   <p className="text-[11px] text-[var(--text-secondary)]">
                     Your meeting is queued and will be processed automatically once the GPU worker is turned on.
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    We are trying to process your meeting — it will be picked up automatically when the GPU comes online.
                   </p>
                 </div>
               </div>

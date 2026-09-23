@@ -19,6 +19,63 @@ import { api } from "@/lib/api";
 import { Meeting } from "@/types";
 import UserMenu from "./UserMenu";
 
+/** Strip markdown syntax for clean preview text */
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/#{1,6}\s*/g, "")      // headings
+    .replace(/\*\*(.*?)\*\*/g, "$1") // bold
+    .replace(/\*(.*?)\*/g, "$1")     // italic
+    .replace(/`(.*?)`/g, "$1")      // inline code
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // links
+    .replace(/^[-*+]\s+/gm, "")     // list bullets
+    .replace(/\n+/g, " ")           // newlines → space
+    .trim();
+}
+
+/** Map meeting status to a colour class */
+function statusColor(status: string): string {
+  switch (status?.toLowerCase()) {
+    case "completed":
+    case "embedding_complete":
+    case "summary_ready":
+      return "text-emerald-600 dark:text-emerald-400";
+    case "processing":
+    case "transcribing":
+    case "diarizing":
+    case "embedding":
+    case "ocr_processing":
+    case "chunking":
+      return "text-amber-600 dark:text-amber-400";
+    case "failed":
+      return "text-rose-500 dark:text-rose-400";
+    case "queued":
+    case "uploaded":
+      return "text-sky-500 dark:text-sky-400";
+    default:
+      return "text-[var(--text-muted)]";
+  }
+}
+
+/** Friendly label for status */
+function statusLabel(status: string): string {
+  const map: Record<string, string> = {
+    embedding_complete: "Ready",
+    summary_ready: "Ready",
+    ocr_processing: "OCR",
+    completed: "Completed",
+    failed: "Failed",
+    queued: "Queued",
+    uploaded: "Uploaded",
+    processing: "Processing",
+    transcribing: "Transcribing",
+    diarizing: "Diarizing",
+    embedding: "Embedding",
+    chunking: "Chunking",
+    created: "Created",
+  };
+  return map[status?.toLowerCase()] ?? status ?? "Unknown";
+}
+
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "",
   "/meetings": "Meetings",
@@ -255,11 +312,14 @@ export default function Header() {
                             <h4 className="font-bold text-xs text-[var(--text-primary)] truncate group-hover:text-amber-500 transition-colors">
                               {meeting.title}
                             </h4>
-                            {meeting.description && (
-                              <p className="text-[11px] text-[var(--text-secondary)] line-clamp-1 mt-0.5">
-                                {meeting.description}
-                              </p>
-                            )}
+                            {meeting.description && (() => {
+                              const clean = stripMarkdown(meeting.description);
+                              return clean ? (
+                                <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                                  {clean}
+                                </p>
+                              ) : null;
+                            })()}
                             <div className="flex items-center gap-2 mt-1 text-[10px] text-[var(--text-muted)]">
                               <span className="flex items-center gap-1">
                                 <Calendar className="h-3 w-3" />
@@ -270,8 +330,8 @@ export default function Header() {
                                 })}
                               </span>
                               <span>•</span>
-                              <span className="capitalize font-medium text-emerald-600 dark:text-emerald-400">
-                                {meeting.status}
+                              <span className={`font-semibold ${statusColor(meeting.status)}`}>
+                                {statusLabel(meeting.status)}
                               </span>
                             </div>
                           </div>
