@@ -132,7 +132,7 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] relative overflow-x-hidden selection:bg-amber-500/20 selection:text-amber-400">
+    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] relative selection:bg-amber-500/20 selection:text-amber-400">
       {/* ── Ambient Background Lighting (Luxury Wine & Amber Aura) ── */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-[20%] -left-[10%] h-[600px] w-[600px] rounded-full bg-amber-600/[0.08] dark:bg-amber-700/[0.05] blur-[120px]" />
@@ -264,7 +264,7 @@ export default function LandingPage() {
       </header>
 
       {/* ── MAIN CONTENT ── */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20 sm:space-y-28 py-10 sm:py-16">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20 sm:space-y-28 py-10 sm:py-16 overflow-x-hidden">
         {/* ── 1. HERO SECTION ── */}
         <section className="text-center space-y-8 max-w-4xl mx-auto pt-4 sm:pt-8">
           <BlurFade delay={0.04} inView={false}>
