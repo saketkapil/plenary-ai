@@ -1,0 +1,49 @@
+﻿# .github/workflows/keep-alive.yml
+#
+# Pings the Render backend's /health endpoint every ~10 minutes to prevent
+# the free-tier instance from going to sleep due to inactivity.
+#
+# ⚠️  IMPORTANT DISCLAIMER:
+# GitHub Actions scheduled workflows are NOT guaranteed to fire at exactly
+# 10-minute intervals. GitHub may delay scheduled runs by several minutes
+# (or longer) during periods of high load. This is a best-effort cold-start
+# reduction strategy — it does NOT guarantee the instance will always be warm,
+# and it is NOT a substitute for a paid Render plan with always-on instances.
+
+name: Keep Render Backend Alive
+
+on:
+  # Runs approximately every 10 minutes.
+  # GitHub's minimum cron interval is 5 minutes, but scheduling jitter means
+  # actual execution can be delayed. Treat this as "roughly every 10 minutes".
+  schedule:
+    - cron: "*/10 * * * *"
+
+  # Allows manual triggering from the GitHub Actions tab in the repository.
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping /health endpoint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ping Render backend /health
+        # --fail       → curl exits with a non-zero code on HTTP 4xx/5xx,
+        #                causing the step (and workflow) to fail visibly.
+        # --max-time   → abort if the server takes longer than 30 s to respond
+        #                (Render cold starts can take up to ~30 s on free tier).
+        # --retry      → retry up to 3 times on transient network errors.
+        # --retry-delay → wait 5 s between retries.
+        # --show-error → print the curl error message even in silent mode.
+        # -w "\n..."   → append a summary line (HTTP status + timing) for easy
+        #                log inspection without enabling full verbose output.
+        run: |
+          curl \
+            --fail \
+            --max-time 30 \
+            --retry 3 \
+            --retry-delay 5 \
+            --show-error \
+            -w "\n\nHTTP status: %{http_code} | Time: %{time_total}s\n" \
+            "${{ secrets.RENDER_BACKEND_URL }}/health"
