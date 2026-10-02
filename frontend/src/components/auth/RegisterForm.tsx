@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/lib/api";
 import { validateRegisterForm } from "@/utils/validation";
-import { Eye, EyeOff, Loader2, Mail, Lock, User, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, Loader2, Mail, Lock, User, AlertCircle, Sparkles } from "lucide-react";
 
 export default function RegisterForm() {
   const router = useRouter();
@@ -19,8 +19,21 @@ export default function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isColdStarting, setIsColdStarting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState("");
+
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (isLoading) {
+      timer = setTimeout(() => {
+        setIsColdStarting(true);
+      }, 3500);
+    } else {
+      setIsColdStarting(false);
+    }
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -264,6 +277,14 @@ export default function RegisterForm() {
                   <span>Create Account</span>
                 )}
               </button>
+
+              {/* Cold Start Indicator */}
+              {isColdStarting && (
+                <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-400/90 font-mono bg-amber-500/10 border border-amber-500/20 rounded-lg py-1.5 px-2 animate-pulse text-center">
+                  <Sparkles className="h-3 w-3 shrink-0 text-amber-500" />
+                  <span>Waking up cloud backend (free-tier cold start)...</span>
+                </div>
+              )}
             </form>
           </div>
 
