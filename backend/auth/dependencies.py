@@ -5,6 +5,13 @@ Defines `get_current_user`, an async FastAPI dependency that any protected route
 can use to require a valid JWT and get the corresponding User object.
 
 Works with both AsyncSession (production) and sync Session (tests).
+
+Email verification enforcement
+-------------------------------
+Email/password accounts that have NOT yet verified their address are blocked
+from all protected endpoints with HTTP 403 until they click the link in the
+verification email.  OAuth accounts are always considered verified (the provider
+vouches for the email).
 """
 
 from fastapi import Depends, HTTPException, status
@@ -50,6 +57,36 @@ async def get_current_user(
         raise credentials_exception
 
     return user
+
+
+async def get_current_verified_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """
+    Like ``get_current_user`` but additionally enforces email verification.
+
+    * OAuth users (``oauth_provider`` is set) are always permitted — the
+      provider already verified their address.
+    * Email/password users must have clicked the verification link
+      (``email_verified == True``).
+
+    Use this dependency on any route that requires a fully-activated account
+    (uploading meetings, accessing the dashboard, etc.).
+    """
+    # OAuth users are pre-verified by their provider — skip the check.
+    if current_user.oauth_provider:
+        return current_user
+
+    if not current_user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Email address not verified. "
+                "Please check your inbox for the verification email or "
+                "request a new one at POST /auth/resend-verification."
+            ),
+        )
+    return current_user
 
 
 def require_admin(current_user: User = Depends(get_current_user)) -> User:

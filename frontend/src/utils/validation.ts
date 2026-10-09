@@ -2,20 +2,42 @@
  * Validation utilities for Auth forms (Login, Register).
  */
 
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Standard RFC-compliant email regex
+export const EMAIL_REGEX =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+
+// Strict format for Gmail: alphanumeric username with optional non-consecutive dots, ending with @gmail.com
+export const GMAIL_FORMAT_REGEX = /^[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)*@gmail\.com$/i;
 
 export interface ValidationResult {
   isValid: boolean;
   errors: Record<string, string>;
 }
 
-export function validateEmail(email: string): string | null {
+export function validateEmail(
+  email: string,
+  options: { isSignup?: boolean } = {}
+): string | null {
   if (!email || !email.trim()) {
     return "Email address is required";
   }
-  if (!EMAIL_REGEX.test(email.trim())) {
+  const trimmed = email.trim();
+
+  // If the user attempts to enter a Gmail address (domain contains gmail or googlemail)
+  const atIndex = trimmed.indexOf("@");
+  if (atIndex !== -1) {
+    const domain = trimmed.slice(atIndex + 1).toLowerCase();
+    if (domain.includes("gmail") || domain.includes("googlemail")) {
+      if (!GMAIL_FORMAT_REGEX.test(trimmed)) {
+        return "Enter a valid Gmail address.";
+      }
+    }
+  }
+
+  if (!EMAIL_REGEX.test(trimmed)) {
     return "Please enter a valid email address";
   }
+
   return null;
 }
 
@@ -52,7 +74,7 @@ export function validateFullName(name: string): string | null {
 export function validateLoginForm(email: string, password: string): ValidationResult {
   const errors: Record<string, string> = {};
 
-  const emailError = validateEmail(email);
+  const emailError = validateEmail(email, { isSignup: false });
   if (emailError) errors.email = emailError;
 
   if (!password) errors.password = "Password is required";
@@ -74,7 +96,7 @@ export function validateRegisterForm(
   const nameError = validateFullName(fullName);
   if (nameError) errors.fullName = nameError;
 
-  const emailError = validateEmail(email);
+  const emailError = validateEmail(email, { isSignup: true });
   if (emailError) errors.email = emailError;
 
   const passwordError = validatePassword(password);
@@ -88,3 +110,4 @@ export function validateRegisterForm(
     errors,
   };
 }
+

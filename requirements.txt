@@ -33,6 +33,7 @@ passlib[bcrypt]>=1.7.4
 bcrypt>=4.1.2,<4.3.0
 email-validator>=2.1.1
 cryptography>=42.0.0
+aiosmtplib>=3.0.0,<4.0.0   # Async SMTP for email verification; falls back to smtplib if absent
 
 # ── Task Queue & Redis Cache ────────────────────────────────────────────────
 celery>=5.3.6,<6.0.0

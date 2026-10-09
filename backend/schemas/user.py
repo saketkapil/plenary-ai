@@ -45,6 +45,8 @@ class UserResponse(BaseModel):
     role: str = "user"
     is_admin: bool = False
     created_at: datetime
+    email_verified: bool = False
+    oauth_provider: Optional[str] = None
 
     # Allows Pydantic to read data directly from a SQLAlchemy model
     # instance (e.g. `UserResponse.model_validate(user_obj)`), not just dicts.
@@ -54,4 +56,26 @@ class UserResponse(BaseModel):
 class UserRoleUpdate(BaseModel):
     """Payload for PATCH /admin/users/{user_id}/role."""
     role: str  # "user" or "admin"
+
+
+# ── Email Verification ────────────────────────────────────────────────────────
+
+class EmailVerifyRequest(BaseModel):
+    """Payload / query for GET /auth/verify-email."""
+    token: str
+
+
+class ResendVerificationRequest(BaseModel):
+    """Payload for POST /auth/resend-verification."""
+    email: EmailStr
+
+
+# ── OAuth Callback ────────────────────────────────────────────────────────────
+
+class OAuthCallbackResponse(BaseModel):
+    """Unified response returned after a successful OAuth flow."""
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+    is_new_user: bool = False
 

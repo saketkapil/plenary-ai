@@ -5,6 +5,8 @@ export interface User {
   email: string;
   role?: string;
   is_admin?: boolean;
+  email_verified?: boolean;
+  oauth_provider?: string | null;
   created_at: string;
 }
 
@@ -24,6 +26,23 @@ export interface AuthResponse {
   token_type: string;
   user?: User;
 }
+
+export interface OAuthLoginResponse {
+  url: string;
+  state: string;
+}
+
+export interface OAuthCallbackResponse {
+  access_token: string;
+  token_type: string;
+  user: User;
+  is_new_user: boolean;
+}
+
+export interface ResendVerificationRequest {
+  email: string;
+}
+
 
 // ── Meeting ──────────────────────────────────────────────────────────────────
 export type MeetingStatus =

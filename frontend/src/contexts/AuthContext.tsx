@@ -31,6 +31,7 @@ interface AuthContextType {
   showToast: (message: string, type?: ToastType) => void;
   refreshUser: () => Promise<void>;
   updateUser: (updated: Partial<User>) => void;
+  setSessionFromToken: (token: string, userProfile?: User) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -129,13 +130,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       // Register user
       await authService.register(userData);
-      showToast("Account created successfully! Please sign in.", "success");
+      showToast("Account created successfully! Please verify your email.", "success");
     } catch (err) {
       const message = getErrorMessage(err);
       showToast(message, "error");
       throw err;
     }
   }, [showToast]);
+
+  const setSessionFromToken = useCallback(
+    async (newToken: string, userProfile?: User) => {
+      try {
+        setCookie("planery_token", newToken, 7);
+        setToken(newToken);
+
+        const profile = userProfile || (await authService.getCurrentUser(newToken));
+        setUser(profile);
+        sessionStorage.setItem("planery_user", JSON.stringify(profile));
+        showToast("Signed in successfully! Welcome to Plenary AI.", "success");
+      } catch (err) {
+        const message = getErrorMessage(err);
+        showToast(message, "error");
+        throw err;
+      }
+    },
+    [showToast]
+  );
 
   const logout = useCallback(() => {
     deleteCookie("planery_token");
@@ -158,6 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         showToast,
         refreshUser,
         updateUser,
+        setSessionFromToken,
       }}
     >
       {children}

@@ -1,14 +1,25 @@
 "use client";
 
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, FormEvent, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/lib/api";
+import { authService } from "@/services/authService";
 import { validateRegisterForm } from "@/utils/validation";
-import { Eye, EyeOff, Loader2, Mail, Lock, User, AlertCircle, Sparkles } from "lucide-react";
+import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  Mail,
+  Lock,
+  User,
+  AlertCircle,
+  Sparkles,
+} from "lucide-react";
 
-export default function RegisterForm() {
+function RegisterFormInner() {
   const router = useRouter();
   const { register } = useAuth();
 
@@ -19,13 +30,14 @@ export default function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState<"google" | "github" | null>(null);
   const [isColdStarting, setIsColdStarting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState("");
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
-    if (isLoading) {
+    if (isLoading || oauthLoading) {
       timer = setTimeout(() => {
         setIsColdStarting(true);
       }, 3500);
@@ -33,8 +45,39 @@ export default function RegisterForm() {
       setIsColdStarting(false);
     }
     return () => clearTimeout(timer);
-  }, [isLoading]);
+  }, [isLoading, oauthLoading]);
 
+  // Google OAuth Signup
+  const handleGoogleSignup = async () => {
+    setGeneralError("");
+    setOauthLoading("google");
+    try {
+      const { url, state } = await authService.getGoogleAuthUrl();
+      sessionStorage.setItem("oauth_state", state);
+      sessionStorage.setItem("oauth_provider", "google");
+      window.location.href = url;
+    } catch (err) {
+      setGeneralError(getErrorMessage(err));
+      setOauthLoading(null);
+    }
+  };
+
+  // GitHub OAuth Signup
+  const handleGithubSignup = async () => {
+    setGeneralError("");
+    setOauthLoading("github");
+    try {
+      const { url, state } = await authService.getGithubAuthUrl();
+      sessionStorage.setItem("oauth_state", state);
+      sessionStorage.setItem("oauth_provider", "github");
+      window.location.href = url;
+    } catch (err) {
+      setGeneralError(getErrorMessage(err));
+      setOauthLoading(null);
+    }
+  };
+
+  // Submit email/password registration
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setGeneralError("");
@@ -49,7 +92,10 @@ export default function RegisterForm() {
     setIsLoading(true);
     try {
       await register({ full_name: fullName.trim(), email: email.trim(), password });
-      router.replace("/login");
+      // Redirect to verification prompt page with the user's registered email
+      router.replace(
+        `/auth/verify-email?registered=true&email=${encodeURIComponent(email.trim())}`
+      );
     } catch (err) {
       setGeneralError(getErrorMessage(err));
     } finally {
@@ -112,8 +158,29 @@ export default function RegisterForm() {
               </div>
             )}
 
+            {/* Social OAuth Buttons */}
+            <SocialAuthButtons
+              disabled={isLoading || !!oauthLoading}
+              loadingProvider={oauthLoading}
+              onGoogleClick={handleGoogleSignup}
+              onGithubClick={handleGithubSignup}
+              actionText="Continue"
+            />
+
+            {/* Sleek Executive Divider */}
+            <div className="relative my-4">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#e8ded5] dark:border-stone-800" />
+              </div>
+              <div className="relative flex justify-center text-[11px] uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                <span className="bg-white/95 dark:bg-[#11141e]/95 px-3 font-medium">
+                  Or register with email
+                </span>
+              </div>
+            </div>
+
             {/* Form */}
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            <form onSubmit={handleSubmit} className="space-y-3">
               {/* Full Name Field */}
               <div>
                 <label
@@ -134,7 +201,7 @@ export default function RegisterForm() {
                       if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: "" }));
                       if (generalError) setGeneralError("");
                     }}
-                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                    className={`w-full h-10 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.fullName
                         ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
                         : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
@@ -142,7 +209,9 @@ export default function RegisterForm() {
                   />
                 </div>
                 {errors.fullName && (
-                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">{errors.fullName}</p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">
+                    {errors.fullName}
+                  </p>
                 )}
               </div>
 
@@ -152,21 +221,21 @@ export default function RegisterForm() {
                   htmlFor="register-email"
                   className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1"
                 >
-                  Work Email
+                  Work or Gmail Address
                 </label>
                 <div className="relative group">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 dark:text-stone-500 group-focus-within:text-amber-700 dark:group-focus-within:text-amber-400 pointer-events-none transition-colors" />
                   <input
                     id="register-email"
                     type="email"
-                    placeholder="name@company.com"
+                    placeholder="name@company.com or name@gmail.com"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
                       if (generalError) setGeneralError("");
                     }}
-                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                    className={`w-full h-10 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.email
                         ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
                         : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
@@ -174,7 +243,9 @@ export default function RegisterForm() {
                   />
                 </div>
                 {errors.email && (
-                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">{errors.email}</p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">
+                    {errors.email}
+                  </p>
                 )}
               </div>
 
@@ -198,7 +269,7 @@ export default function RegisterForm() {
                       if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
                       if (generalError) setGeneralError("");
                     }}
-                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                    className={`w-full h-10 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.password
                         ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
                         : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
@@ -214,7 +285,9 @@ export default function RegisterForm() {
                   </button>
                 </div>
                 {errors.password && (
-                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">{errors.password}</p>
+                  <p className="text-rose-600 dark:text-rose-400 text-xs mt-1 ml-1 font-medium">
+                    {errors.password}
+                  </p>
                 )}
               </div>
 
@@ -239,7 +312,7 @@ export default function RegisterForm() {
                         setErrors((prev) => ({ ...prev, confirmPassword: "" }));
                       if (generalError) setGeneralError("");
                     }}
-                    className={`w-full h-10.5 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
+                    className={`w-full h-10 rounded-xl bg-[#f8f5f2] dark:bg-stone-900/90 border ${
                       errors.confirmPassword
                         ? "border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/20"
                         : "border-[#e8ded5] dark:border-stone-800 focus:border-amber-600 dark:focus:border-amber-500/70 focus:ring-amber-500/20"
@@ -265,7 +338,7 @@ export default function RegisterForm() {
               <button
                 id="register-submit"
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || !!oauthLoading}
                 className="w-full h-11 rounded-xl bg-gradient-to-r from-[#9b2c2c] via-[#b91c1c] to-[#b45309] hover:from-[#b91c1c] hover:to-[#d97706] text-white font-semibold text-sm shadow-lg shadow-red-950/20 dark:shadow-red-950/40 hover:shadow-red-950/50 border border-amber-500/30 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer active:scale-[0.99] mt-2"
               >
                 {isLoading ? (
@@ -280,7 +353,7 @@ export default function RegisterForm() {
 
               {/* Cold Start Indicator */}
               {isColdStarting && (
-                <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-400/90 font-mono bg-amber-500/10 border border-amber-500/20 rounded-lg py-1.5 px-2 animate-pulse text-center">
+                <div className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-400/90 font-mono bg-amber-500/10 border border-amber-500/20 rounded-lg py-1 px-2 animate-pulse text-center">
                   <Sparkles className="h-3 w-3 shrink-0 text-amber-500" />
                   <span>Waking up cloud backend (free-tier cold start)...</span>
                 </div>
@@ -289,7 +362,7 @@ export default function RegisterForm() {
           </div>
 
           {/* Footer Link */}
-          <p className="text-center text-xs text-stone-600 dark:text-stone-400 mt-5">
+          <p className="text-center text-xs text-stone-600 dark:text-stone-400 mt-4">
             Already have an account?{" "}
             <Link
               href="/login"
@@ -301,5 +374,19 @@ export default function RegisterForm() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function RegisterForm() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center p-8">
+          <Loader2 className="h-8 w-8 text-amber-500 animate-spin" />
+        </div>
+      }
+    >
+      <RegisterFormInner />
+    </Suspense>
   );
 }

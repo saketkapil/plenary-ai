@@ -43,6 +43,40 @@ class Settings:
     )
 
     # ==========================
+    # Google OAuth 2.0
+    # ==========================
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET: str = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    GOOGLE_REDIRECT_URI: str = os.getenv(
+        "GOOGLE_REDIRECT_URI", "http://localhost:8000/auth/google/callback"
+    )
+
+    # ==========================
+    # GitHub OAuth
+    # ==========================
+    GITHUB_CLIENT_ID: str = os.getenv("GITHUB_CLIENT_ID", "")
+    GITHUB_CLIENT_SECRET: str = os.getenv("GITHUB_CLIENT_SECRET", "")
+    GITHUB_REDIRECT_URI: str = os.getenv(
+        "GITHUB_REDIRECT_URI", "http://localhost:8000/auth/github/callback"
+    )
+
+    # ==========================
+    # Email / SMTP (for verification emails)
+    # ==========================
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER: str = os.getenv("SMTP_USER", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "Plenary AI")
+    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "")
+    # Base URL of the frontend app — used to build verification / callback links
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
+    # Verification token TTL (seconds).  Default: 24 hours.
+    VERIFICATION_TOKEN_TTL_SECONDS: int = int(
+        os.getenv("VERIFICATION_TOKEN_TTL_SECONDS", str(24 * 3600))
+    )
+
+    # ==========================
     # Admin Push Notifications (ntfy.sh)
     # ==========================
     NTFY_SERVER: str = os.getenv("NTFY_SERVER", "https://ntfy.sh")
