@@ -2,6 +2,9 @@
 # PLENARY AI — GITIGNORE FOR PRODUCTION DEPLOYMENT
 # ============================================================================
 
+# ── Local MiroFish project ──────────────────────────────────────────────────
+/MiroFish/
+
 # ── Environment & Secrets ───────────────────────────────────────────────────
 .env
 .env.*
